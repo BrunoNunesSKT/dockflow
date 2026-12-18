@@ -4,1585 +4,1137 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>DockFlow — Agendamento, Liberação de Docas e Quiosque</title>
-  <!-- Tailwind CSS CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
-  <!-- Google Fonts: Inter -->
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
-  <!-- Lucide Icons CDN -->
   <script src="https://unpkg.com/lucide@latest"></script>
-  <!-- QRCode.js CDN -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          fontFamily: { sans: ['Inter', 'sans-serif'] },
-          colors: {
-            brand: {
-              50: '#eff6ff',
-              100: '#dbeafe',
-              500: '#3b82f6',
-              600: '#2563eb',
-              700: '#1d4ed8',
-              900: '#1e3a8a',
-            }
-          }
-        }
-      }
-    };
-  </script>
   <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
     body { font-family: 'Inter', sans-serif; }
-    @keyframes pulse-dock {
-      0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.55); }
-      50% { transform: scale(1.01); box-shadow: 0 0 0 16px rgba(16, 185, 129, 0); }
+    .pulse-ring {
+      animation: pulse-ring 1.6s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
     }
-    .animate-pulse-dock { animation: pulse-dock 2s infinite; }
-    .kiosk-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
-    .kiosk-scroll::-webkit-scrollbar-thumb { background: #334155; border-radius: 999px; }
+    @keyframes pulse-ring {
+      0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.7); }
+      70% { box-shadow: 0 0 0 18px rgba(34, 197, 94, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); }
+    }
   </style>
 </head>
-<body class="bg-slate-50 text-slate-900 min-h-screen antialiased">
+<body class="bg-slate-50 text-slate-800 min-h-screen">
 
-  <!-- ===================================================================== -->
-  <!-- MODO STANDALONE MOBILE DO MOTORISTA (?modo=cadastro)                  -->
-  <!-- ===================================================================== -->
-  <div id="standalone-driver-view" class="hidden min-h-screen bg-gradient-to-b from-slate-900 via-slate-800 to-slate-900 px-4 py-6 sm:py-10 flex items-start justify-center">
-    <div class="w-full max-w-md bg-white rounded-3xl shadow-2xl overflow-hidden border border-slate-200/60">
-      <!-- Cabeçalho -->
-      <div class="bg-gradient-to-r from-blue-700 to-indigo-700 px-6 py-5 text-white">
-        <div class="flex items-center justify-between">
-          <div class="flex items-center gap-2.5">
-            <div class="w-10 h-10 rounded-xl bg-white/15 backdrop-blur flex items-center justify-center">
-              <i data-lucide="truck" class="w-5 h-5"></i>
-            </div>
-            <div>
-              <h1 class="text-lg font-extrabold tracking-tight leading-tight">DockFlow</h1>
-              <p class="text-[11px] text-blue-100 font-medium">Portal do Motorista • Portaria & Docas</p>
-            </div>
-          </div>
-          <span id="st-conn-badge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-white/15 text-white">
-            <span class="w-2 h-2 rounded-full bg-emerald-400"></span> Online
-          </span>
+  <!-- ========================================================= -->
+  <!-- MODO PÚBLICO: MOTORISTA (?modo=cadastro)                  -->
+  <!-- ========================================================= -->
+  <div id="driver-portal" class="hidden min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-indigo-950 p-4 sm:p-6 flex items-center justify-center">
+    <div class="w-full max-w-md bg-white rounded-2xl shadow-2xl overflow-hidden">
+      <div class="bg-indigo-600 text-white px-6 py-5 flex items-center justify-between">
+        <div>
+          <h1 class="text-xl font-extrabold tracking-tight flex items-center gap-2">
+            <i data-lucide="truck" class="w-6 h-6"></i> DockFlow
+          </h1>
+          <p class="text-indigo-100 text-xs mt-0.5">Autocadastro & Acompanhamento ao Vivo</p>
         </div>
+        <span id="driver-net-badge" class="text-[11px] font-semibold bg-white/20 px-2.5 py-1 rounded-full">Online</span>
       </div>
 
-      <!-- FORMULÁRIO DE AUTOCADASTRO -->
-      <div id="st-form-container" class="p-6">
-        <div class="mb-4">
-          <h2 class="text-base font-extrabold text-slate-900">Autocadastro de Acesso</h2>
-          <p class="text-xs text-slate-500 mt-0.5">Preencha seus dados para liberar sua entrada. Após o envio, acompanhe seu chamado ao vivo nesta mesma tela.</p>
+      <!-- Formulário de Autocadastro -->
+      <div id="driver-form-view" class="p-6">
+        <div class="mb-4 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs">
+          Preencha seus dados abaixo. Após o envio, mantenha esta página aberta para acompanhar a liberação e a chamada para doca ao vivo.
         </div>
-        <form id="st-driver-form" onsubmit="handleDriverSubmit(event, true)" class="space-y-3.5">
+        <form id="public-driver-form" class="space-y-3.5">
           <div>
-            <label class="block text-xs font-bold text-slate-700 mb-1">Nome Completo *</label>
-            <input required id="st-nome" type="text" placeholder="Ex: João da Silva" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none">
-          </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label class="block text-xs font-bold text-slate-700 mb-1">CPF ou CNH *</label>
-              <input required id="st-doc" type="text" placeholder="000.000.000-00" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-mono focus:ring-2 focus:ring-blue-500 outline-none">
-            </div>
-            <div>
-              <label class="block text-xs font-bold text-slate-700 mb-1">WhatsApp / Tel *</label>
-              <input required id="st-tel" type="tel" placeholder="(11) 99999-9999" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none">
-            </div>
-          </div>
-          <div>
-            <label class="block text-xs font-bold text-slate-700 mb-1">Transportadora *</label>
-            <input required id="st-transp" type="text" placeholder="Ex: Braspress / Autônomo" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none">
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Nome Completo *</label>
+            <input name="nome" required placeholder="Ex.: João da Silva" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
           </div>
           <div class="grid grid-cols-2 gap-3">
             <div>
-              <label class="block text-xs font-bold text-slate-700 mb-1">Placa *</label>
-              <input required id="st-placa" type="text" placeholder="ABC-1D23" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-mono uppercase focus:ring-2 focus:ring-emerald-500 outline-none">
+              <label class="block text-xs font-semibold text-slate-600 mb-1">CPF ou CNH *</label>
+              <input name="doc" required placeholder="000.000.000-00" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
             </div>
             <div>
-              <label class="block text-xs font-bold text-slate-700 mb-1">Tipo de Veículo *</label>
-              <select id="st-veiculo" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm bg-white focus:ring-2 focus:ring-emerald-500 outline-none">
+              <label class="block text-xs font-semibold text-slate-600 mb-1">WhatsApp *</label>
+              <input name="telefone" required placeholder="(19) 99999-9999" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Transportadora *</label>
+            <input name="transportadora" required placeholder="Ex.: Brix / All In / Autônomo" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Placa do Veículo *</label>
+              <input name="placa" required placeholder="ABC1D23" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm uppercase focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Tipo de Veículo *</label>
+              <select name="veiculo" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
                 <option value="Carreta">Carreta</option>
                 <option value="Truck">Truck</option>
                 <option value="Toco">Toco</option>
-                <option value="VUC">VUC</option>
-                <option value="Utilitário / Van">Utilitário / Van</option>
+                <option value="VUC / 3/4">VUC / 3/4</option>
+                <option value="Van / Fiorino">Van / Fiorino</option>
               </select>
             </div>
           </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Operação *</label>
+              <select name="operacao" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                <option value="Entrega">Entrega (Inbound)</option>
+                <option value="Coleta">Coleta (Outbound)</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Número da NF</label>
+              <input name="nf" placeholder="Ex.: 123456" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+          </div>
           <div>
-            <label class="block text-xs font-bold text-slate-700 mb-1.5">Tipo de Operação *</label>
-            <div class="grid grid-cols-2 gap-2">
-              <label class="cursor-pointer">
-                <input type="radio" name="st-operacao" value="Entrega" checked class="peer sr-only">
-                <div class="text-center py-2.5 px-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 peer-checked:bg-blue-600 peer-checked:text-white peer-checked:border-blue-600 transition">
-                  ↓ Entrega (Inbound)
-                </div>
-              </label>
-              <label class="cursor-pointer">
-                <input type="radio" name="st-operacao" value="Coleta" class="peer sr-only">
-                <div class="text-center py-2.5 px-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 peer-checked:bg-indigo-600 peer-checked:text-white peer-checked:border-indigo-600 transition">
-                  ↑ Coleta (Outbound)
-                </div>
-              </label>
-            </div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Cliente *</label>
+            <input name="cliente" required placeholder="Ex.: IBM, Kyndryl, Galderma..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
           </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label class="block text-xs font-bold text-slate-700 mb-1">Número da NF</label>
-              <input id="st-nf" type="text" placeholder="Ex: 000123456 ou N/A" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-mono focus:ring-2 focus:ring-emerald-500 outline-none">
-            </div>
-            <div>
-              <label class="block text-xs font-bold text-slate-700 mb-1">Cliente *</label>
-              <input required id="st-cliente" type="text" placeholder="Ex: IBM, Galderma, Kyndryl" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-emerald-500 outline-none">
-            </div>
-          </div>
-          <button type="submit" id="st-submit-btn" class="w-full py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-lg transition flex items-center justify-center gap-2 mt-2">
-            <i data-lucide="send" class="w-4 h-4"></i>
-            <span>Enviar Cadastro para Aprovação</span>
+
+          <button id="btn-submit-driver" type="submit" class="w-full mt-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 rounded-xl shadow-lg shadow-indigo-600/20 flex items-center justify-center gap-2 transition">
+            <i data-lucide="send" class="w-4 h-4"></i> Enviar Cadastro
           </button>
+          <p id="driver-form-error" class="text-xs text-red-600 text-center hidden"></p>
         </form>
       </div>
 
-      <!-- TELA DE ACOMPANHAMENTO AO VIVO DO MOTORISTA -->
-      <div id="st-tracker-container" class="hidden p-6 space-y-4">
-        <div class="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3">
-          <div>
-            <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Seu Protocolo</p>
-            <p id="trk-protocol" class="text-sm font-mono font-extrabold text-slate-900">MOT-00000</p>
-          </div>
-          <div class="text-right">
-            <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Atualização</p>
-            <p id="trk-last-update" class="text-xs font-semibold text-slate-600">Agora</p>
-          </div>
-        </div>
-
-        <!-- Card Principal de Status (dinâmico) -->
-        <div id="trk-status-card" class="rounded-3xl p-6 text-center border-2 transition-all duration-300 bg-amber-50 border-amber-300 text-amber-900">
-          <div id="trk-status-icon" class="w-16 h-16 mx-auto rounded-2xl bg-amber-200/70 flex items-center justify-center mb-3">
-            <i data-lucide="clock" class="w-8 h-8 text-amber-700"></i>
-          </div>
-          <p id="trk-status-kicker" class="text-[11px] font-extrabold uppercase tracking-widest opacity-80">Status Atual</p>
-          <h3 id="trk-status-title" class="text-2xl font-black tracking-tight mt-1">Aguardando Aprovação</h3>
-          <p id="trk-status-desc" class="text-xs font-medium mt-2 opacity-90">Seus dados foram enviados para a portaria. Mantenha esta tela aberta — atualizamos automaticamente a cada 10 segundos.</p>
-
-          <!-- Destaque de Doca e Senha (aparece quando agendado/chamado) -->
-          <div id="trk-dock-box" class="hidden mt-4 pt-4 border-t border-black/10 grid grid-cols-2 gap-3">
-            <div class="bg-white/80 rounded-2xl p-3">
-              <p class="text-[10px] font-bold uppercase text-slate-500">Senha</p>
-              <p id="trk-senha" class="text-xl font-black font-mono text-slate-900">--</p>
+      <!-- Tela de Acompanhamento ao Vivo do Motorista -->
+      <div id="driver-status-view" class="p-6 hidden">
+        <div class="text-center">
+          <div id="live-status-card" class="rounded-2xl p-6 border-2 bg-amber-50 border-amber-300 transition-all">
+            <div id="live-status-icon" class="w-16 h-16 mx-auto rounded-full bg-amber-100 text-amber-600 flex items-center justify-center mb-3">
+              <i data-lucide="clock" class="w-8 h-8"></i>
             </div>
-            <div class="bg-white/80 rounded-2xl p-3">
-              <p class="text-[10px] font-bold uppercase text-slate-500">Doca</p>
-              <p id="trk-doca" class="text-xl font-black text-slate-900">--</p>
+            <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Status Atual</p>
+            <h2 id="live-status-title" class="text-2xl font-extrabold text-slate-900 mt-1">Aguardando Aprovação</h2>
+            <p id="live-status-desc" class="text-sm text-slate-600 mt-2">Seu cadastro foi recebido pela portaria. Aguarde a liberação nesta tela.</p>
+
+            <div id="live-dock-box" class="hidden mt-4 p-4 rounded-xl bg-emerald-600 text-white shadow-lg">
+              <p class="text-xs uppercase tracking-widest text-emerald-100 font-semibold">Dirija-se agora para</p>
+              <p id="live-dock-number" class="text-4xl font-black mt-1">DOCA 01</p>
+              <p id="live-ticket-number" class="text-xs mt-1 font-medium text-emerald-100"></p>
             </div>
           </div>
-        </div>
 
-        <!-- Resumo do Motorista -->
-        <div class="bg-slate-50 rounded-2xl p-4 border border-slate-200 text-xs space-y-1.5">
-          <div class="flex justify-between gap-2"><span class="text-slate-500">Motorista:</span><span id="trk-nome" class="font-bold text-slate-800 text-right">-</span></div>
-          <div class="flex justify-between gap-2"><span class="text-slate-500">Placa / Veículo:</span><span id="trk-placa" class="font-mono font-bold text-slate-800">-</span></div>
-          <div class="flex justify-between gap-2"><span class="text-slate-500">Operação:</span><span id="trk-op" class="font-bold text-slate-800">-</span></div>
-          <div class="flex justify-between gap-2"><span class="text-slate-500">Cliente / NF:</span><span id="trk-cliente-nf" class="font-bold text-slate-800 text-right">-</span></div>
-        </div>
-
-        <!-- Controles do Motorista -->
-        <div class="space-y-2">
-          <button type="button" id="trk-sound-btn" onclick="enableDriverAlertSound()" class="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-sm transition flex items-center justify-center gap-2">
-            <i data-lucide="volume-2" class="w-4 h-4"></i>
-            <span id="trk-sound-label">Ativar Alerta Sonoro / Vibração</span>
-          </button>
-          <div class="grid grid-cols-2 gap-2">
-            <button type="button" onclick="pollDriverStatus()" class="py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition flex items-center justify-center gap-1.5">
-              <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
-              <span>Atualizar Agora</span>
-            </button>
-            <button type="button" onclick="resetDriverProtocol()" class="py-2.5 rounded-xl bg-white hover:bg-rose-50 text-slate-600 hover:text-rose-700 border border-slate-200 font-bold text-xs transition flex items-center justify-center gap-1.5">
-              <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i>
-              <span>Novo Cadastro</span>
-            </button>
+          <div class="mt-4 bg-slate-50 rounded-xl p-4 text-left text-xs space-y-1.5 border border-slate-200">
+            <div class="flex justify-between"><span class="text-slate-500">Protocolo:</span><strong id="live-id" class="font-mono text-slate-800">-</strong></div>
+            <div class="flex justify-between"><span class="text-slate-500">Motorista:</span><strong id="live-nome" class="text-slate-800">-</strong></div>
+            <div class="flex justify-between"><span class="text-slate-500">Placa:</span><strong id="live-placa" class="text-slate-800">-</strong></div>
+            <div class="flex justify-between"><span class="text-slate-500">Operação / NF:</span><strong id="live-op-nf" class="text-slate-800">-</strong></div>
+            <div class="flex justify-between"><span class="text-slate-500">Cliente:</span><strong id="live-cliente" class="text-slate-800">-</strong></div>
+            <div class="flex justify-between"><span class="text-slate-500">Última atualização:</span><span id="live-updated" class="text-slate-600">-</span></div>
           </div>
+
+          <div class="mt-4 flex flex-col gap-2">
+            <button onclick="enableDriverAudio()" id="btn-driver-audio" class="w-full py-2.5 px-4 rounded-xl bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-xs font-bold flex items-center justify-center gap-2 transition">
+              <i data-lucide="volume-2" class="w-4 h-4"></i> Ativar Alerta Sonoro / Vibração
+            </button>
+            <div class="flex gap-2">
+              <button onclick="pollDriverStatus()" class="flex-1 py-2.5 px-4 rounded-xl bg-slate-800 text-white hover:bg-slate-900 text-xs font-bold flex items-center justify-center gap-1.5 transition">
+                <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Atualizar Agora
+              </button>
+              <button onclick="resetDriverPortal()" class="py-2.5 px-4 rounded-xl border border-slate-300 text-slate-600 hover:bg-slate-100 text-xs font-semibold transition">
+                Novo Cadastro
+              </button>
+            </div>
+          </div>
+          <p class="text-[11px] text-slate-400 mt-3">Atualização automática a cada 10 segundos.</p>
         </div>
-        <p id="trk-api-warning" class="hidden text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-xl p-2.5 text-center"></p>
       </div>
     </div>
   </div>
 
-  <!-- ===================================================================== -->
-  <!-- APLICAÇÃO PRINCIPAL (PAINEL OPERACIONAL)                              -->
-  <!-- ===================================================================== -->
-  <div id="main-app-shell" class="min-h-screen flex flex-col">
-    <!-- Top Header / Navegação -->
-    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
-      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div class="flex flex-wrap items-center justify-between gap-3 py-3">
-          <!-- Brand -->
-          <div class="flex items-center gap-3">
-            <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-700 text-white flex items-center justify-center shadow-md">
-              <i data-lucide="warehouse" class="w-5 h-5"></i>
-            </div>
-            <div>
-              <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-slate-900 leading-none">DockFlow</h1>
-              <p class="text-[11px] text-slate-500 font-medium mt-0.5">Agendamento, Liberação de Docas & Quiosque</p>
-            </div>
+  <!-- ========================================================= -->
+  <!-- MODO ADMINISTRATIVO / PORTARIA / TV                       -->
+  <!-- ========================================================= -->
+  <div id="admin-app" class="min-h-screen flex flex-col">
+    <!-- Header -->
+    <header class="bg-slate-900 text-white shadow-md sticky top-0 z-30">
+      <div class="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center font-black">
+            <i data-lucide="truck" class="w-5 h-5"></i>
           </div>
-
-          <!-- Status Sync + Ações -->
-          <div class="flex items-center gap-2">
-            <span id="sync-status-badge" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
-              <span id="sync-dot" class="w-2 h-2 rounded-full bg-slate-400"></span>
-              <span id="sync-text">Local (Offline)</span>
-            </span>
-            <button onclick="syncAllData(true)" title="Sincronizar com Google Sheets" class="p-2 rounded-xl bg-slate-100 hover:bg-blue-50 text-slate-600 hover:text-blue-600 border border-slate-200 transition">
-              <i data-lucide="refresh-cw" class="w-4 h-4"></i>
-            </button>
-            <button onclick="openSettingsModal()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-sm transition">
-              <i data-lucide="settings" class="w-3.5 h-3.5"></i>
-              <span class="hidden sm:inline">Configurações</span>
-            </button>
+          <div>
+            <h1 class="font-extrabold text-lg leading-none">DockFlow</h1>
+            <p class="text-[11px] text-slate-400">Controle de Docas • Inbound & Outbound</p>
           </div>
         </div>
 
-        <!-- Tabs -->
-        <nav class="flex items-center gap-1 overflow-x-auto pb-2.5 no-scrollbar">
-          <button onclick="switchTab('dashboard')" data-tab="dashboard" class="nav-tab whitespace-nowrap inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition bg-blue-600 text-white shadow-sm">
-            <i data-lucide="layout-dashboard" class="w-4 h-4"></i> Dashboard
-          </button>
-          <button onclick="switchTab('agendamento')" data-tab="agendamento" class="nav-tab whitespace-nowrap inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition text-slate-600 hover:bg-slate-100">
-            <i data-lucide="calendar-clock" class="w-4 h-4"></i> Agendamento & Pátio
-          </button>
-          <button onclick="switchTab('motoristas')" data-tab="motoristas" class="nav-tab whitespace-nowrap inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition text-slate-600 hover:bg-slate-100">
-            <i data-lucide="qr-code" class="w-4 h-4"></i> Motoristas & QR Code
-            <span id="badge-pending-drivers" class="hidden px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-500 text-white">0</span>
-          </button>
-          <button onclick="switchTab('quiosque')" data-tab="quiosque" class="nav-tab whitespace-nowrap inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition text-slate-600 hover:bg-slate-100">
-            <i data-lucide="tv" class="w-4 h-4"></i> Tela Quiosque (TV)
-          </button>
-          <button onclick="switchTab('alertas')" data-tab="alertas" class="nav-tab whitespace-nowrap inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition text-slate-600 hover:bg-slate-100">
-            <i data-lucide="bell" class="w-4 h-4"></i> Central de Alertas
-            <span id="badge-unread-alerts" class="hidden px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-500 text-white">0</span>
+        <nav class="hidden md:flex items-center gap-1 bg-slate-800/80 p-1 rounded-xl">
+          <button data-tab="dashboard" class="nav-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white transition">Dashboard</button>
+          <button data-tab="agendamentos" class="nav-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition">Agendamento & Pátio</button>
+          <button data-tab="motoristas" class="nav-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition">Motoristas & QR</button>
+          <button data-tab="quiosque" class="nav-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition">Quiosque (TV)</button>
+          <button data-tab="alertas" class="nav-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition relative">
+            Alertas
+            <span id="badge-alertas" class="hidden ml-1 bg-red-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">0</span>
           </button>
         </nav>
+
+        <div class="flex items-center gap-2">
+          <span id="sync-status" class="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-full bg-slate-800 text-slate-300">
+            <span class="w-2 h-2 rounded-full bg-slate-400"></span> Offline
+          </span>
+          <button onclick="syncAll(true)" title="Sincronizar Agora" class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 transition">
+            <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+          </button>
+          <button onclick="openSettings()" title="Configurações" class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 transition">
+            <i data-lucide="settings" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+      <!-- Mobile Nav -->
+      <div class="md:hidden flex overflow-x-auto gap-1 px-3 pb-2 bg-slate-900">
+        <button data-tab="dashboard" class="nav-btn whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white">Dashboard</button>
+        <button data-tab="agendamentos" class="nav-btn whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-300">Agendamento</button>
+        <button data-tab="motoristas" class="nav-btn whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-300">Motoristas & QR</button>
+        <button data-tab="quiosque" class="nav-btn whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-300">Quiosque</button>
+        <button data-tab="alertas" class="nav-btn whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-300">Alertas</button>
       </div>
     </header>
 
-    <!-- Banner de Alerta de Token / API -->
-    <div id="token-warning-banner" class="hidden max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 mt-4">
-      <div class="rounded-2xl bg-amber-50 border border-amber-300 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-900">
-        <div class="flex items-center gap-2.5">
-          <i data-lucide="shield-alert" class="w-5 h-5 text-amber-600 shrink-0"></i>
-          <span id="token-warning-text">Acesso à planilha não autorizado. Verifique o <strong>Token Admin</strong> nas Configurações.</span>
-        </div>
-        <button onclick="openSettingsModal()" class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold transition">Abrir Configurações</button>
-      </div>
+    <!-- Aviso de Token Ausente / Erro -->
+    <div id="token-banner" class="hidden bg-amber-50 border-b border-amber-200 px-4 py-2.5 text-center text-xs text-amber-900 font-medium">
+      <span>⚠️ <strong id="token-banner-msg">Informe o Token Admin em Configurações para ler e atualizar a planilha do Google Sheets.</strong></span>
+      <button onclick="openSettings()" class="ml-2 underline font-bold hover:text-amber-700">Abrir Configurações</button>
     </div>
 
-    <!-- Conteúdo das Abas -->
-    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+    <main class="max-w-7xl w-full mx-auto p-4 sm:p-6 flex-1">
 
-      <!-- ==================== TAB 1: DASHBOARD ==================== -->
+      <!-- TAB 1: DASHBOARD -->
       <section id="tab-dashboard" class="tab-panel space-y-6">
-        <!-- KPIs -->
-        <div class="grid grid-cols-2 md:grid-cols-5 gap-3 sm:gap-4">
-          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
-            <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Agendados</p>
-            <p id="kpi-agendados" class="text-3xl font-black text-slate-900 mt-1">0</p>
-            <p class="text-[11px] text-slate-500 mt-0.5">Previstos hoje</p>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-xl font-extrabold text-slate-900">Dashboard do Coordenador</h2>
+            <p class="text-xs text-slate-500">Visão em tempo real do fluxo de pátio, docas e aprovações.</p>
           </div>
-          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
-            <p class="text-[11px] font-bold uppercase tracking-wider text-amber-600">No Pátio</p>
-            <p id="kpi-patio" class="text-3xl font-black text-amber-600 mt-1">0</p>
-            <p class="text-[11px] text-slate-500 mt-0.5">Aguardando doca</p>
-          </div>
-          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
-            <p class="text-[11px] font-bold uppercase tracking-wider text-blue-600">Em Operação</p>
-            <p id="kpi-operacao" class="text-3xl font-black text-blue-600 mt-1">0</p>
-            <p class="text-[11px] text-slate-500 mt-0.5">Carga / descarga</p>
-          </div>
-          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
-            <p class="text-[11px] font-bold uppercase tracking-wider text-emerald-600">Finalizados</p>
-            <p id="kpi-finalizados" class="text-3xl font-black text-emerald-600 mt-1">0</p>
-            <p class="text-[11px] text-slate-500 mt-0.5">Concluídos</p>
-          </div>
-          <div class="bg-white rounded-2xl p-4 border border-amber-200 shadow-sm col-span-2 md:col-span-1 bg-amber-50/40">
-            <p class="text-[11px] font-bold uppercase tracking-wider text-amber-700">Mot. Pendentes</p>
-            <p id="kpi-pendentes" class="text-3xl font-black text-amber-700 mt-1">0</p>
-            <p class="text-[11px] text-amber-700/80 mt-0.5">Aguardando portaria</p>
+          <div class="flex items-center gap-2 text-xs">
+            <span class="px-3 py-1.5 rounded-lg bg-blue-50 text-blue-700 font-semibold border border-blue-100">Inbound: <strong id="kpi-inbound">0</strong></span>
+            <span class="px-3 py-1.5 rounded-lg bg-purple-50 text-purple-700 font-semibold border border-purple-100">Outbound: <strong id="kpi-outbound">0</strong></span>
           </div>
         </div>
 
-        <!-- Resumo Inbound vs Outbound + Mapa de Docas -->
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <!-- Inbound vs Outbound -->
-          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
-            <h2 class="text-sm font-extrabold text-slate-900 mb-4 flex items-center gap-2">
-              <i data-lucide="arrow-left-right" class="w-4 h-4 text-blue-600"></i> Inbound vs Outbound
-            </h2>
-            <div class="space-y-4">
-              <div>
-                <div class="flex justify-between text-xs font-bold mb-1.5">
-                  <span class="text-blue-700">↓ Inbound (Recebimento)</span>
-                  <span id="stat-inbound-txt" class="text-slate-700">0</span>
-                </div>
-                <div class="w-full h-3 rounded-full bg-slate-100 overflow-hidden">
-                  <div id="bar-inbound" class="h-full bg-blue-600 rounded-full transition-all duration-500" style="width: 50%"></div>
-                </div>
-              </div>
-              <div>
-                <div class="flex justify-between text-xs font-bold mb-1.5">
-                  <span class="text-indigo-700">↑ Outbound (Expedição)</span>
-                  <span id="stat-outbound-txt" class="text-slate-700">0</span>
-                </div>
-                <div class="w-full h-3 rounded-full bg-slate-100 overflow-hidden">
-                  <div id="bar-outbound" class="h-full bg-indigo-600 rounded-full transition-all duration-500" style="width: 50%"></div>
-                </div>
-              </div>
-            </div>
+        <div class="grid grid-cols-2 lg:grid-cols-5 gap-4">
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+            <p class="text-xs font-semibold text-slate-500">Agendados</p>
+            <p id="kpi-agendados" class="text-3xl font-extrabold text-slate-900 mt-1">0</p>
           </div>
-
-          <!-- Mapa de Docas 01 a 06 -->
-          <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
-            <h2 class="text-sm font-extrabold text-slate-900 mb-4 flex items-center gap-2">
-              <i data-lucide="layout-grid" class="w-4 h-4 text-blue-600"></i> Mapa de Ocupação das Docas
-            </h2>
-            <div id="docks-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-3"></div>
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+            <p class="text-xs font-semibold text-slate-500">Aguardando no Pátio</p>
+            <p id="kpi-patio" class="text-3xl font-extrabold text-amber-600 mt-1">0</p>
+          </div>
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+            <p class="text-xs font-semibold text-slate-500">Em Operação</p>
+            <p id="kpi-operacao" class="text-3xl font-extrabold text-indigo-600 mt-1">0</p>
+          </div>
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+            <p class="text-xs font-semibold text-slate-500">Finalizados</p>
+            <p id="kpi-finalizados" class="text-3xl font-extrabold text-emerald-600 mt-1">0</p>
+          </div>
+          <div class="bg-white p-4 rounded-2xl border border-amber-200 shadow-sm bg-amber-50/40">
+            <p class="text-xs font-semibold text-amber-800">Motoristas Pendentes</p>
+            <p id="kpi-pendentes" class="text-3xl font-extrabold text-amber-600 mt-1">0</p>
           </div>
         </div>
 
-        <!-- Fila Ativa Resumida -->
-        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-          <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-            <h2 class="text-sm font-extrabold text-slate-900">Fila Ativa da Operação</h2>
-            <button onclick="switchTab('agendamento')" class="text-xs font-bold text-blue-600 hover:underline">Ver todos →</button>
-          </div>
-          <div class="overflow-x-auto">
-            <table class="w-full text-left text-sm">
-              <thead>
-                <tr class="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200">
-                  <th class="px-5 py-3">Senha / Op.</th>
-                  <th class="px-5 py-3">Motorista / Placa</th>
-                  <th class="px-5 py-3">Doca</th>
-                  <th class="px-5 py-3">Status</th>
-                </tr>
-              </thead>
-              <tbody id="dash-queue-body" class="divide-y divide-slate-100"></tbody>
-            </table>
-          </div>
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+          <h3 class="font-bold text-slate-900 mb-4 flex items-center gap-2">
+            <i data-lucide="layout-grid" class="w-4 h-4 text-indigo-600"></i> Status das Docas (01 a 06)
+          </h3>
+          <div id="docks-grid" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3"></div>
         </div>
       </section>
 
-      <!-- ==================== TAB 2: AGENDAMENTO & PÁTIO ==================== -->
-      <section id="tab-agendamento" class="tab-panel hidden space-y-6">
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <!-- TAB 2: AGENDAMENTO & PÁTIO -->
+      <section id="tab-agendamentos" class="tab-panel hidden space-y-6">
+        <div class="grid lg:grid-cols-3 gap-6">
           <!-- Formulário de Novo Agendamento -->
           <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
-            <h2 class="text-sm font-extrabold text-slate-900 mb-1 flex items-center gap-2">
-              <i data-lucide="calendar-plus" class="w-4 h-4 text-blue-600"></i> Novo Agendamento
-            </h2>
-            <p class="text-[11px] text-slate-500 mb-4">Trava ativa: apenas motoristas <strong>Aprovados</strong> podem ser agendados.</p>
-            <form id="schedule-form" onsubmit="handleScheduleSubmit(event)" class="space-y-3">
+            <h3 class="font-bold text-slate-900 mb-1">Novo Agendamento</h3>
+            <p class="text-xs text-slate-500 mb-4">Trava de segurança: apenas motoristas <strong>Aprovados</strong> podem ser agendados.</p>
+            <form id="agendamento-form" class="space-y-3">
               <div>
-                <label class="block text-xs font-bold text-slate-700 mb-1">Motorista Cadastrado *</label>
-                <select id="ag-driver" onchange="validateSelectedDriver()" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white focus:ring-2 focus:ring-blue-500 outline-none"></select>
-                <div id="ag-driver-validation" class="hidden mt-2 rounded-xl px-3 py-2 text-xs font-semibold"></div>
-              </div>
-              <div>
-                <label class="block text-xs font-bold text-slate-700 mb-1.5">Tipo de Operação *</label>
-                <div class="grid grid-cols-2 gap-2">
-                  <label class="cursor-pointer">
-                    <input type="radio" name="opType" value="Inbound" checked class="peer sr-only">
-                    <div class="text-center py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 peer-checked:bg-blue-600 peer-checked:text-white peer-checked:border-blue-600 transition">↓ Inbound</div>
-                  </label>
-                  <label class="cursor-pointer">
-                    <input type="radio" name="opType" value="Outbound" class="peer sr-only">
-                    <div class="text-center py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 peer-checked:bg-indigo-600 peer-checked:text-white peer-checked:border-indigo-600 transition">↑ Outbound</div>
-                  </label>
-                </div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Motorista (Aprovado) *</label>
+                <select id="ag-motorista" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"></select>
               </div>
               <div class="grid grid-cols-2 gap-3">
                 <div>
-                  <label class="block text-xs font-bold text-slate-700 mb-1">Doca Prevista *</label>
-                  <select id="ag-dock" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white focus:ring-2 focus:ring-blue-500 outline-none">
-                    <option value="Doca 01">Doca 01</option>
-                    <option value="Doca 02">Doca 02</option>
-                    <option value="Doca 03">Doca 03</option>
-                    <option value="Doca 04">Doca 04</option>
-                    <option value="Doca 05">Doca 05</option>
-                    <option value="Doca 06">Doca 06</option>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Operação *</label>
+                  <select id="ag-operacao" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+                    <option value="Inbound">Inbound (Descarga)</option>
+                    <option value="Outbound">Outbound (Carga)</option>
                   </select>
                 </div>
                 <div>
-                  <label class="block text-xs font-bold text-slate-700 mb-1">Horário *</label>
-                  <input required id="ag-datetime" type="datetime-local" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:ring-2 focus:ring-blue-500 outline-none">
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Doca *</label>
+                  <select id="ag-doca" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+                    <option value="DOCA 01">DOCA 01</option>
+                    <option value="DOCA 02">DOCA 02</option>
+                    <option value="DOCA 03">DOCA 03</option>
+                    <option value="DOCA 04">DOCA 04</option>
+                    <option value="DOCA 05">DOCA 05</option>
+                    <option value="DOCA 06">DOCA 06</option>
+                  </select>
                 </div>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Data/Hora Agendada *</label>
+                <input id="ag-datahora" type="datetime-local" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
               </div>
               <div class="grid grid-cols-2 gap-3">
                 <div>
-                  <label class="block text-xs font-bold text-slate-700 mb-1">Solicitante *</label>
-                  <input required id="ag-solicitante" type="text" placeholder="Ex: Ana Paula" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none">
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Solicitante</label>
+                  <input id="ag-solicitante" placeholder="Ex.: Portaria / João" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
                 </div>
                 <div>
-                  <label class="block text-xs font-bold text-slate-700 mb-1">Tel. Solicitante</label>
-                  <input id="ag-tel-sol" type="text" placeholder="(11) 99999-0000" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none">
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Telefone</label>
+                  <input id="ag-telefone" placeholder="(19) 99999-9999" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
                 </div>
               </div>
-              <button type="submit" id="ag-submit-btn" class="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-bold text-sm shadow-md transition flex items-center justify-center gap-2">
-                <i data-lucide="check-circle" class="w-4 h-4"></i>
-                <span>Criar Agendamento</span>
+              <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl text-sm transition">
+                Criar Agendamento
               </button>
             </form>
           </div>
 
-          <!-- Lista de Agendamentos & Controle de Pátio -->
-          <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
-            <div class="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
-              <h2 class="text-sm font-extrabold text-slate-900">Controle de Pátio & Docas</h2>
-              <select id="ag-filter-status" onchange="renderSchedules()" class="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold bg-white">
-                <option value="ALL">Todos os status</option>
-                <option value="Agendado">Agendado</option>
-                <option value="Aguardando no Pátio">Aguardando no Pátio</option>
-                <option value="Chamado na Doca">Chamado na Doca</option>
-                <option value="Em Operação">Em Operação</option>
-                <option value="Finalizado">Finalizado</option>
-              </select>
+          <!-- Tabela de Agendamentos e Pátio -->
+          <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 overflow-hidden">
+            <div class="flex items-center justify-between mb-4">
+              <h3 class="font-bold text-slate-900">Controle de Pátio & Chamadas</h3>
+              <span class="text-xs text-slate-500">Check-in → Chamar → Iniciar → Finalizar</span>
             </div>
-            <div class="overflow-x-auto flex-1">
-              <table class="w-full text-left text-sm">
-                <thead>
-                  <tr class="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200">
-                    <th class="px-4 py-3">Senha</th>
-                    <th class="px-4 py-3">Motorista / Transportadora</th>
-                    <th class="px-4 py-3">Doca</th>
-                    <th class="px-4 py-3">Status</th>
-                    <th class="px-4 py-3 text-right">Ações</th>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-slate-50 text-slate-500 uppercase text-[10px]">
+                  <tr>
+                    <th class="px-3 py-2.5">Senha / Doca</th>
+                    <th class="px-3 py-2.5">Motorista / Placa</th>
+                    <th class="px-3 py-2.5">Operação</th>
+                    <th class="px-3 py-2.5">Status</th>
+                    <th class="px-3 py-2.5 text-right">Ações</th>
                   </tr>
                 </thead>
-                <tbody id="schedules-tbody" class="divide-y divide-slate-100"></tbody>
+                <tbody id="agendamentos-tbody" class="divide-y divide-slate-100"></tbody>
               </table>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- ==================== TAB 3: MOTORISTAS & QR CODE ==================== -->
+      <!-- TAB 3: MOTORISTAS & QR CODE -->
       <section id="tab-motoristas" class="tab-panel hidden space-y-6">
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <!-- Gerador de QR Code -->
+        <div class="grid lg:grid-cols-3 gap-6">
+          <!-- QR Code -->
           <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col items-center text-center">
-            <h2 class="text-sm font-extrabold text-slate-900 flex items-center gap-2">
-              <i data-lucide="qr-code" class="w-4 h-4 text-emerald-600"></i> QR Code de Autocadastro
-            </h2>
-            <p class="text-xs text-slate-500 mt-1 mb-4">Imprima e deixe na portaria. O motorista escaneia pelo celular e acompanha a chamada ao vivo.</p>
-            <div id="qrcode-box" class="p-4 bg-white rounded-2xl border-2 border-slate-200 shadow-inner mb-3"></div>
-            <p id="qr-url-preview" class="text-[11px] font-mono text-slate-500 break-all bg-slate-50 px-3 py-2 rounded-xl border border-slate-200 w-full mb-3"></p>
-            <div class="grid grid-cols-2 gap-2 w-full">
-              <button onclick="copyQrLink()" class="py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">Copiar Link</button>
-              <a id="qr-open-link" href="?modo=cadastro" target="_blank" class="py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition">Abrir Tela</a>
+            <h3 class="font-bold text-slate-900 mb-1">QR Code do Motorista</h3>
+            <p class="text-xs text-slate-500 mb-4">Imprima e deixe na portaria. O motorista escaneia, faz o cadastro e acompanha a chamada no celular.</p>
+            <div id="qrcode-box" class="p-3 bg-white border border-slate-200 rounded-xl shadow-inner mb-3"></div>
+            <p id="qrcode-url-text" class="text-[11px] font-mono text-slate-500 break-all mb-3"></p>
+            <div class="flex gap-2 w-full">
+              <button onclick="copyQrUrl()" class="flex-1 py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700">Copiar Link</button>
+              <a id="qrcode-open-link" target="_blank" class="flex-1 py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-xs font-semibold text-white">Abrir Portal</a>
             </div>
           </div>
 
-          <!-- Simulador Interno de Cadastro -->
-          <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
-            <h2 class="text-sm font-extrabold text-slate-900 mb-1 flex items-center gap-2">
-              <i data-lucide="user-plus" class="w-4 h-4 text-emerald-600"></i> Cadastro Manual / Simulador Mobile
-            </h2>
-            <p class="text-xs text-slate-500 mb-4">Todo novo registro entra automaticamente como <strong>Pendente</strong> até a aprovação da portaria.</p>
-            <form id="admin-driver-form" onsubmit="handleDriverSubmit(event, false)" class="space-y-3">
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label class="block text-xs font-bold text-slate-700 mb-1">Nome Completo *</label>
-                  <input required id="ad-nome" type="text" placeholder="Ex: Carlos Mendes" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 outline-none">
-                </div>
-                <div>
-                  <label class="block text-xs font-bold text-slate-700 mb-1">CPF / CNH *</label>
-                  <input required id="ad-doc" type="text" placeholder="000.000.000-00" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono focus:ring-2 focus:ring-emerald-500 outline-none">
-                </div>
-              </div>
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label class="block text-xs font-bold text-slate-700 mb-1">Telefone / WhatsApp *</label>
-                  <input required id="ad-tel" type="tel" placeholder="(11) 99999-9999" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 outline-none">
-                </div>
-                <div>
-                  <label class="block text-xs font-bold text-slate-700 mb-1">Transportadora *</label>
-                  <input required id="ad-transp" type="text" placeholder="Ex: Jadlog" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 outline-none">
-                </div>
-              </div>
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label class="block text-xs font-bold text-slate-700 mb-1">Placa *</label>
-                  <input required id="ad-placa" type="text" placeholder="BRA-9K10" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono uppercase focus:ring-2 focus:ring-emerald-500 outline-none">
-                </div>
-                <div>
-                  <label class="block text-xs font-bold text-slate-700 mb-1">Tipo de Veículo *</label>
-                  <select id="ad-veiculo" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white focus:ring-2 focus:ring-emerald-500 outline-none">
-                    <option value="Carreta">Carreta</option>
-                    <option value="Truck">Truck</option>
-                    <option value="Toco">Toco</option>
-                    <option value="VUC">VUC</option>
-                    <option value="Utilitário / Van">Utilitário / Van</option>
-                  </select>
-                </div>
-              </div>
-              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label class="block text-xs font-bold text-slate-700 mb-1">Operação *</label>
-                  <select id="ad-operacao" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white focus:ring-2 focus:ring-emerald-500 outline-none">
-                    <option value="Entrega">↓ Entrega (Inbound)</option>
-                    <option value="Coleta">↑ Coleta (Outbound)</option>
-                  </select>
-                </div>
-                <div>
-                  <label class="block text-xs font-bold text-slate-700 mb-1">Número da NF</label>
-                  <input id="ad-nf" type="text" placeholder="000123456 ou N/A" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono focus:ring-2 focus:ring-emerald-500 outline-none">
-                </div>
-                <div>
-                  <label class="block text-xs font-bold text-slate-700 mb-1">Cliente *</label>
-                  <input required id="ad-cliente" type="text" placeholder="Ex: IBM, Galderma" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 outline-none">
-                </div>
-              </div>
-              <button type="submit" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-md transition flex items-center justify-center gap-2">
-                <i data-lucide="user-plus" class="w-4 h-4"></i>
-                <span>Registrar Motorista (Pendente)</span>
-              </button>
-            </form>
-          </div>
-        </div>
-
-        <!-- Fila de Aprovação de Motoristas -->
-        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-          <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-            <h2 class="text-sm font-extrabold text-slate-900">Fila de Aprovação & Base de Motoristas</h2>
-            <span class="text-xs font-semibold text-slate-500" id="drivers-count-label">0 cadastrados</span>
-          </div>
-          <div class="overflow-x-auto">
-            <table class="w-full text-left text-sm">
-              <thead>
-                <tr class="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200">
-                  <th class="px-5 py-3">Motorista</th>
-                  <th class="px-5 py-3">CPF / CNH</th>
-                  <th class="px-5 py-3">Operação / NF / Cliente</th>
-                  <th class="px-5 py-3">Transportadora / Placa</th>
-                  <th class="px-5 py-3">Status</th>
-                  <th class="px-5 py-3 text-right">Ações</th>
-                </tr>
-              </thead>
-              <tbody id="drivers-tbody" class="divide-y divide-slate-100"></tbody>
-            </table>
+          <!-- Fila de Aprovação -->
+          <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 overflow-hidden">
+            <div class="flex items-center justify-between mb-4">
+              <h3 class="font-bold text-slate-900">Motoristas & Fila de Aprovação</h3>
+              <span class="text-xs text-slate-500">Total: <strong id="total-motoristas">0</strong></span>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-slate-50 text-slate-500 uppercase text-[10px]">
+                  <tr>
+                    <th class="px-3 py-2.5">Motorista / Doc</th>
+                    <th class="px-3 py-2.5">Placa / Transp.</th>
+                    <th class="px-3 py-2.5">Operação / NF / Cliente</th>
+                    <th class="px-3 py-2.5">Status</th>
+                    <th class="px-3 py-2.5 text-right">Ação</th>
+                  </tr>
+                </thead>
+                <tbody id="motoristas-tbody" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
           </div>
         </div>
       </section>
 
-      <!-- ==================== TAB 4: TELA QUIOSQUE (TV) ==================== -->
+      <!-- TAB 4: QUIOSQUE (TV) -->
       <section id="tab-quiosque" class="tab-panel hidden">
-        <div id="kiosk-screen" class="bg-slate-950 text-white rounded-3xl p-6 sm:p-8 shadow-2xl border border-slate-800 space-y-6">
-          <div class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-4">
-            <div class="flex items-center gap-3">
-              <div class="w-12 h-12 rounded-2xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center">
-                <i data-lucide="tv" class="w-6 h-6 text-emerald-400"></i>
-              </div>
-              <div>
-                <h2 class="text-xl sm:text-2xl font-black tracking-tight">PAINEL DE CHAMADA — DOCAS</h2>
-                <p class="text-xs text-slate-400 font-medium">Atenção à sua senha e dirija-se à doca indicada</p>
-              </div>
+        <div class="bg-slate-950 text-white rounded-3xl p-6 sm:p-10 shadow-2xl border border-slate-800">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-8">
+            <div>
+              <h2 class="text-2xl font-black tracking-tight">PAINEL DE CHAMADA — DOCAS</h2>
+              <p class="text-slate-400 text-xs">Atualização automática em tempo real</p>
             </div>
             <div class="flex items-center gap-2">
-              <button onclick="playDockChime()" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold flex items-center gap-2 transition">
-                <i data-lucide="volume-2" class="w-4 h-4 text-emerald-400"></i> Testar Som
+              <button onclick="testChime()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-xs font-bold flex items-center gap-2">
+                <i data-lucide="volume-2" class="w-4 h-4"></i> Ativar / Testar Som
               </button>
-              <button onclick="toggleKioskFullscreen()" class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-xs font-bold flex items-center gap-2 transition">
+              <button onclick="toggleFullScreen()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold flex items-center gap-2">
                 <i data-lucide="maximize" class="w-4 h-4"></i> Tela Cheia
               </button>
             </div>
           </div>
 
-          <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <!-- Chamada Atual em Destaque -->
-            <div id="kiosk-current-card" class="lg:col-span-2 rounded-3xl bg-gradient-to-br from-emerald-600 to-teal-700 p-8 flex flex-col justify-between min-h-[280px] shadow-2xl">
-              <div class="flex items-center justify-between">
-                <span class="px-3 py-1 rounded-full bg-white/20 text-xs font-extrabold uppercase tracking-widest">Chamando Agora</span>
-                <span id="kiosk-call-time" class="font-mono text-sm font-bold opacity-90">--:--</span>
-              </div>
-              <div class="my-6 text-center sm:text-left">
-                <p class="text-sm font-bold uppercase tracking-widest text-emerald-100">Dirija-se imediatamente à</p>
-                <p id="kiosk-current-dock" class="text-6xl sm:text-7xl font-black tracking-tight mt-1">--</p>
-              </div>
-              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-black/20 rounded-2xl p-4">
-                <div>
-                  <p class="text-[10px] font-bold uppercase text-emerald-100">Senha</p>
-                  <p id="kiosk-current-senha" class="text-2xl font-black font-mono">--</p>
-                </div>
-                <div>
-                  <p class="text-[10px] font-bold uppercase text-emerald-100">Placa</p>
-                  <p id="kiosk-current-placa" class="text-2xl font-black font-mono">--</p>
-                </div>
-                <div>
-                  <p class="text-[10px] font-bold uppercase text-emerald-100">Motorista</p>
-                  <p id="kiosk-current-driver" class="text-lg font-extrabold truncate">Aguardando chamada</p>
-                </div>
+          <div class="grid lg:grid-cols-3 gap-8 items-stretch">
+            <!-- Chamada Principal -->
+            <div class="lg:col-span-2 rounded-3xl bg-gradient-to-br from-emerald-600 to-teal-700 p-8 flex flex-col justify-center items-center text-center shadow-xl pulse-ring">
+              <p class="uppercase tracking-[0.25em] text-emerald-100 text-xs font-bold">Chamada Atual</p>
+              <p id="kiosk-dock" class="text-6xl sm:text-8xl font-black mt-2">--</p>
+              <p id="kiosk-driver" class="text-2xl sm:text-3xl font-bold mt-4">Aguardando chamada...</p>
+              <div class="mt-4 flex flex-wrap justify-center gap-3 text-sm font-semibold">
+                <span id="kiosk-plate" class="bg-black/25 px-4 py-1.5 rounded-full">Placa: ---</span>
+                <span id="kiosk-ticket" class="bg-black/25 px-4 py-1.5 rounded-full">Senha: ---</span>
               </div>
             </div>
 
-            <!-- Próximos da Fila -->
-            <div class="bg-slate-900 rounded-3xl border border-slate-800 p-5 flex flex-col">
-              <h3 class="text-xs font-extrabold uppercase tracking-widest text-slate-400 mb-4 flex items-center gap-2">
-                <i data-lucide="list-ordered" class="w-4 h-4 text-amber-400"></i> Próximos no Pátio
-              </h3>
-              <div id="kiosk-next-list" class="space-y-3 overflow-y-auto max-h-[260px] kiosk-scroll"></div>
+            <!-- Próximos -->
+            <div class="bg-slate-900 rounded-3xl p-6 border border-slate-800">
+              <h3 class="text-sm font-bold uppercase tracking-wider text-slate-400 mb-4">Próximos / No Pátio</h3>
+              <div id="kiosk-queue" class="space-y-3"></div>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- ==================== TAB 5: CENTRAL DE ALERTAS ==================== -->
-      <section id="tab-alertas" class="tab-panel hidden space-y-4">
-        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-          <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-            <div>
-              <h2 class="text-sm font-extrabold text-slate-900">Central de Alertas & Notificações</h2>
-              <p class="text-xs text-slate-500">Registro de disparos para solicitantes, portaria e quiosque</p>
-            </div>
-            <button onclick="markAllAlertsRead()" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 transition">Marcar todos como lidos</button>
+      <!-- TAB 5: ALERTAS -->
+      <section id="tab-alertas" class="tab-panel hidden">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="font-bold text-slate-900">Central de Alertas</h3>
+            <span class="text-xs text-slate-500">Mais recentes primeiro</span>
           </div>
-          <div id="alerts-list" class="divide-y divide-slate-100"></div>
+          <div id="alertas-list" class="space-y-3"></div>
         </div>
       </section>
 
     </main>
   </div>
 
-  <!-- ===================================================================== -->
-  <!-- MODAL DE CONFIGURAÇÕES (API URL + ADMIN TOKEN)                        -->
-  <!-- ===================================================================== -->
-  <div id="settings-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="bg-white w-full max-w-lg rounded-3xl shadow-2xl border border-slate-200 overflow-hidden">
-      <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
-        <h3 class="text-base font-extrabold flex items-center gap-2">
-          <i data-lucide="database" class="w-4 h-4 text-blue-400"></i> Configurações Google Sheets (API)
-        </h3>
-        <button onclick="closeSettingsModal()" class="p-1.5 rounded-lg hover:bg-white/10 transition"><i data-lucide="x" class="w-5 h-5"></i></button>
+  <!-- MODAL DE CONFIGURAÇÕES -->
+  <div id="settings-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="font-extrabold text-lg text-slate-900">Configurações da API</h3>
+        <button onclick="closeSettings()" class="text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-5 h-5"></i></button>
       </div>
-      <div class="p-6 space-y-4">
+      <div class="space-y-4">
         <div>
-          <label class="block text-xs font-bold text-slate-700 mb-1">URL do Web App (Google Apps Script)</label>
-          <input id="cfg-api-url" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-xs font-mono focus:ring-2 focus:ring-blue-500 outline-none">
+          <label class="block text-xs font-bold text-slate-700 mb-1">URL do Google Apps Script (/exec)</label>
+          <input id="cfg-api-url" type="url" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-mono" />
+          <p class="text-[11px] text-slate-400 mt-1">URL padrão já embutida para funcionar em qualquer celular via QR Code.</p>
         </div>
         <div>
           <label class="block text-xs font-bold text-slate-700 mb-1">Token Admin (Senha da Operação)</label>
-          <div class="relative">
-            <input id="cfg-admin-token" type="password" placeholder="Digite a senha ADMIN_TOKEN do Apps Script" class="w-full rounded-xl border border-slate-300 pl-3.5 pr-11 py-2.5 text-sm font-mono focus:ring-2 focus:ring-blue-500 outline-none">
-            <button type="button" onclick="toggleTokenVisibility()" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700">
-              <i id="cfg-token-eye" data-lucide="eye" class="w-4 h-4"></i>
+          <div class="flex gap-2">
+            <input id="cfg-token" type="password" placeholder="Digite o ADMIN_TOKEN" class="flex-1 px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+            <button type="button" onclick="toggleTokenVisibility()" class="px-3 rounded-xl border border-slate-300 text-slate-600 hover:bg-slate-100">
+              <i data-lucide="eye" class="w-4 h-4"></i>
             </button>
           </div>
-          <p class="text-[11px] text-slate-500 mt-1.5 flex items-start gap-1.5">
-            <i data-lucide="shield-check" class="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5"></i>
-            <span>Por segurança, este token fica salvo <strong>apenas no navegador local</strong> (<code>localStorage</code>) e nunca no código do GitHub.</span>
-          </p>
+          <p class="text-[11px] text-slate-500 mt-1">🔒 Salvo apenas no <strong>localStorage</strong> deste dispositivo. Nunca fica exposto no código do GitHub.</p>
         </div>
-        <div class="flex items-center justify-end gap-2 pt-2">
-          <button onclick="closeSettingsModal()" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">Cancelar</button>
-          <button onclick="saveSettings()" class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-md transition">Salvar e Sincronizar</button>
-        </div>
+        <button onclick="saveSettings()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl text-sm">
+          Salvar e Sincronizar
+        </button>
       </div>
     </div>
   </div>
 
-  <!-- Toast Notification -->
-  <div id="toast" class="hidden fixed bottom-5 right-5 z-50 max-w-sm rounded-2xl bg-slate-900 text-white px-4 py-3 text-xs font-bold shadow-2xl border border-slate-700 flex items-center gap-2.5">
-    <i data-lucide="info" class="w-4 h-4 text-blue-400 shrink-0"></i>
-    <span id="toast-msg"></span>
-  </div>
-
   <script>
-    // =========================================================================
-    // CONSTANTES E ESTADO GLOBAL
-    // =========================================================================
-    const STORAGE_KEYS = {
-      DATA: 'dockflow_data_v3',
-      API_URL: 'dockflow_api_url',
-      TOKEN: 'dockflow_admin_token',
-      DRIVER_PROTOCOL: 'dockflow_driver_protocol'
+    // =========================================================
+    // CONFIGURAÇÃO PADRÃO (URL /exec embutida; SEM ADMIN_TOKEN)
+    // =========================================================
+    const DEFAULT_API_URL = "https://script.google.com/macros/s/AKfycbxe1PALtc8cwGFNRBGwheawg5BS5WbAJwwVrrj4d9khdWuol4qZuArzvIjkXfTa_Fte/exec";
+
+    const KEYS = {
+      apiUrl: "dockflow_api_url",
+      token: "dockflow_admin_token",
+      data: "dockflow_cache_data",
+      driverId: "dockflow_driver_protocol"
     };
 
-    const DOCKS = ['Doca 01', 'Doca 02', 'Doca 03', 'Doca 04', 'Doca 05', 'Doca 06'];
-    let state = { motoristas: [], agendamentos: [], alertas: [] };
-    let isStandaloneMode = false;
-    let driverSoundEnabled = false;
-    let lastDriverStatusKey = '';
-    let lastKioskCallId = '';
-    let pollTimer = null;
+    let state = {
+      motoristas: [],
+      agendamentos: [],
+      alertas: [],
+      lastCalledId: null
+    };
 
-    function getApiUrl() { return (localStorage.getItem(STORAGE_KEYS.API_URL) || '').trim(); }
-    function getAdminToken() { return (localStorage.getItem(STORAGE_KEYS.TOKEN) || '').trim(); }
+    let audioCtx = null;
+    let lastDriverStatus = "";
 
-    function nowTimeBR() {
-      return new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    function getApiUrl() {
+      return (localStorage.getItem(KEYS.apiUrl) || DEFAULT_API_URL).trim();
     }
-    function nowDateTimeBR() {
-      const d = new Date();
-      return d.toLocaleDateString('pt-BR') + ' ' + nowTimeBR();
+    function getToken() {
+      return (localStorage.getItem(KEYS.token) || "").trim();
     }
 
-    function showToast(msg) {
-      const el = document.getElementById('toast');
-      document.getElementById('toast-msg').textContent = msg;
-      el.classList.remove('hidden');
-      clearTimeout(window.__toastT);
-      window.__toastT = setTimeout(() => el.classList.add('hidden'), 3500);
-    }
-
-    // Alerta sonoro via Web Audio API
-    function playDockChime() {
+    function playChime() {
       try {
-        const ctx = new (window.AudioContext || window.webkitAudioContext)();
-        const notes = [523.25, 659.25, 783.99]; // C5 -> E5 -> G5
-        notes.forEach((freq, idx) => {
-          const osc = ctx.createOscillator();
-          const gain = ctx.createGain();
-          osc.type = 'sine';
-          osc.frequency.value = freq;
-          gain.gain.setValueAtTime(0.001, ctx.currentTime + idx * 0.18);
-          gain.gain.exponentialRampToValueAtTime(0.25, ctx.currentTime + idx * 0.18 + 0.03);
-          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + idx * 0.18 + 0.45);
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const now = audioCtx.currentTime;
+        [523.25, 659.25, 783.99].forEach((freq, idx) => {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(freq, now + idx * 0.16);
+          gain.gain.setValueAtTime(0.001, now + idx * 0.16);
+          gain.gain.exponentialRampToValueAtTime(0.25, now + idx * 0.16 + 0.03);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.16 + 0.45);
           osc.connect(gain);
-          gain.connect(ctx.destination);
-          osc.start(ctx.currentTime + idx * 0.18);
-          osc.stop(ctx.currentTime + idx * 0.18 + 0.48);
+          gain.connect(audioCtx.destination);
+          osc.start(now + idx * 0.16);
+          osc.stop(now + idx * 0.16 + 0.46);
         });
-      } catch (e) {
-        console.warn('Áudio bloqueado pelo navegador:', e);
+      } catch (e) {}
+    }
+
+    function testChime() {
+      playChime();
+    }
+
+    function enableDriverAudio() {
+      playChime();
+      if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
+      const btn = document.getElementById("btn-driver-audio");
+      if (btn) {
+        btn.innerHTML = '<i data-lucide="check-circle" class="w-4 h-4"></i> Alerta Sonoro Ativado!';
+        btn.className = "w-full py-2.5 px-4 rounded-xl bg-emerald-50 text-emerald-700 text-xs font-bold flex items-center justify-center gap-2";
+        lucide.createIcons();
       }
     }
 
-    function getDefaultData() {
-      return {
-        motoristas: [
-          {
-            'ID': 'MOT-001',
-            'Nome Completo': 'Marcos Oliveira',
-            'CPF/CNH': '321.654.987-01',
-            'Telefone/WhatsApp': '(11) 98841-2201',
-            'Transportadora': 'Braspress',
-            'Placa': 'BRA-2E19',
-            'Tipo de Veículo': 'Carreta',
-            'Operação': 'Entrega',
-            'Número da NF': '000452101',
-            'Cliente': 'IBM',
-            'Status': 'Aprovado',
-            'Data Cadastro': '18/12/2026 07:10'
-          },
-          {
-            'ID': 'MOT-002',
-            'Nome Completo': 'Roberto Santos',
-            'CPF/CNH': '456.789.123-44',
-            'Telefone/WhatsApp': '(11) 97612-9011',
-            'Transportadora': 'Patrus Transportes',
-            'Placa': 'FGH-4A92',
-            'Tipo de Veículo': 'Truck',
-            'Operação': 'Coleta',
-            'Número da NF': '000889234',
-            'Cliente': 'Galderma',
-            'Status': 'Aprovado',
-            'Data Cadastro': '18/12/2026 07:25'
-          },
-          {
-            'ID': 'MOT-003',
-            'Nome Completo': 'Lucas Ferreira',
-            'CPF/CNH': '112.233.445-56',
-            'Telefone/WhatsApp': '(11) 99123-4410',
-            'Transportadora': 'Jadlog',
-            'Placa': 'KLM-7B10',
-            'Tipo de Veículo': 'VUC',
-            'Operação': 'Coleta',
-            'Número da NF': 'N/A',
-            'Cliente': 'IBM',
-            'Status': 'Pendente',
-            'Data Cadastro': '18/12/2026 08:40'
-          }
-        ],
-        agendamentos: [
-          {
-            'ID': 'AG-101',
-            'Senha': 'I-001',
-            'Operação': 'Inbound',
-            'Data/Hora Agendada': '18/12/2026 08:00',
-            'Motorista ID': 'MOT-001',
-            'Nome Motorista': 'Marcos Oliveira',
-            'Placa': 'BRA-2E19',
-            'Transportadora': 'Braspress',
-            'Doca': 'Doca 01',
-            'Status': 'Chamado na Doca',
-            'Solicitante': 'Ana Paula',
-            'Telefone Solicitante': '(11) 99111-2222',
-            'Hora Check-in': '07:55',
-            'Hora Chamada': '08:02',
-            'Hora Fim': ''
-          },
-          {
-            'ID': 'AG-102',
-            'Senha': 'O-002',
-            'Operação': 'Outbound',
-            'Data/Hora Agendada': '18/12/2026 08:30',
-            'Motorista ID': 'MOT-002',
-            'Nome Motorista': 'Roberto Santos',
-            'Placa': 'FGH-4A92',
-            'Transportadora': 'Patrus Transportes',
-            'Doca': 'Doca 02',
-            'Status': 'Aguardando no Pátio',
-            'Solicitante': 'Ricardo Lima',
-            'Telefone Solicitante': '(11) 99333-4444',
-            'Hora Check-in': '08:15',
-            'Hora Chamada': '',
-            'Hora Fim': ''
-          }
-        ],
-        alertas: [
-          {
-            'ID': 'ALT-001',
-            'Data/Hora': '18/12/2026 08:02',
-            'Destinatário': 'Ana Paula (Solicitante)',
-            'Canal': 'WhatsApp',
-            'Mensagem': 'Senha I-001 (Marcos Oliveira / BRA-2E19) foi chamada para a Doca 01.',
-            'Status': 'Enviado'
-          }
-        ]
-      };
+    function formatNow() {
+      return new Date().toLocaleString("pt-BR");
     }
 
-    function loadLocalState() {
+    function formatTime() {
+      return new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+    }
+
+    // =========================================================
+    // INICIALIZAÇÃO
+    // =========================================================
+    const urlParams = new URLSearchParams(window.location.search);
+    const isCadastroMode = urlParams.get("modo") === "cadastro";
+
+    window.addEventListener("DOMContentLoaded", () => {
+      lucide.createIcons();
+
+      if (isCadastroMode) {
+        document.getElementById("driver-portal").classList.remove("hidden");
+        document.getElementById("admin-app").classList.add("hidden");
+        initDriverPortal();
+      } else {
+        initAdminApp();
+      }
+    });
+
+    // =========================================================
+    // PORTAL DO MOTORISTA (?modo=cadastro)
+    // =========================================================
+    function initDriverPortal() {
+      const form = document.getElementById("public-driver-form");
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const btn = document.getElementById("btn-submit-driver");
+        const errEl = document.getElementById("driver-form-error");
+        errEl.classList.add("hidden");
+        btn.disabled = true;
+        btn.innerHTML = "Enviando...";
+
+        const fd = new FormData(form);
+        const id = "MOT-" + Date.now();
+        const dados = {
+          "ID": id,
+          "Nome Completo": fd.get("nome").trim(),
+          "CPF/CNH": fd.get("doc").trim(),
+          "Telefone/WhatsApp": fd.get("telefone").trim(),
+          "Transportadora": fd.get("transportadora").trim(),
+          "Placa": fd.get("placa").trim().toUpperCase(),
+          "Tipo de Veículo": fd.get("veiculo"),
+          "Operação": fd.get("operacao"),
+          "Número da NF": (fd.get("nf") || "N/A").trim(),
+          "Cliente": fd.get("cliente").trim(),
+          "Status": "Pendente",
+          "Data Cadastro": formatNow()
+        };
+
+        try {
+          const res = await fetch(getApiUrl(), {
+            method: "POST",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify({ action: "add", aba: "Motoristas", dados })
+          });
+          const json = await res.json();
+          if (!json.ok) throw new Error(json.erro || "Falha ao enviar cadastro.");
+
+          localStorage.setItem(KEYS.driverId, id);
+          showDriverStatusView(id);
+        } catch (err) {
+          errEl.textContent = "Erro ao enviar: " + err.message;
+          errEl.classList.remove("hidden");
+        } finally {
+          btn.disabled = false;
+          btn.innerHTML = '<i data-lucide="send" class="w-4 h-4"></i> Enviar Cadastro';
+          lucide.createIcons();
+        }
+      });
+
+      const savedId = localStorage.getItem(KEYS.driverId);
+      if (savedId) {
+        showDriverStatusView(savedId);
+      }
+    }
+
+    function showDriverStatusView(id) {
+      document.getElementById("driver-form-view").classList.add("hidden");
+      document.getElementById("driver-status-view").classList.remove("hidden");
+      document.getElementById("live-id").textContent = id;
+      pollDriverStatus();
+      setInterval(pollDriverStatus, 10000);
+    }
+
+    function resetDriverPortal() {
+      localStorage.removeItem(KEYS.driverId);
+      document.getElementById("driver-status-view").classList.add("hidden");
+      document.getElementById("driver-form-view").classList.remove("hidden");
+      document.getElementById("public-driver-form").reset();
+    }
+
+    async function pollDriverStatus() {
+      const id = localStorage.getItem(KEYS.driverId);
+      if (!id) return;
+
+      const badge = document.getElementById("driver-net-badge");
       try {
-        const raw = localStorage.getItem(STORAGE_KEYS.DATA);
-        state = raw ? JSON.parse(raw) : getDefaultData();
-      } catch {
-        state = getDefaultData();
-      }
-    }
-    function saveLocalState() {
-      localStorage.setItem(STORAGE_KEYS.DATA, JSON.stringify(state));
-    }
-
-    // =========================================================================
-    // SINCRONIZAÇÃO GOOGLE APPS SCRIPT
-    // =========================================================================
-    function setSyncBadge(mode, text) {
-      const dot = document.getElementById('sync-dot');
-      const label = document.getElementById('sync-text');
-      if (!dot || !label) return;
-      label.textContent = text;
-      dot.className = 'w-2 h-2 rounded-full ' + (
-        mode === 'online' ? 'bg-emerald-500' :
-        mode === 'syncing' ? 'bg-blue-500 animate-pulse' :
-        mode === 'error' ? 'bg-rose-500' : 'bg-slate-400'
-      );
-    }
-
-    function showTokenWarning(msg) {
-      const banner = document.getElementById('token-warning-banner');
-      if (!msg) { banner.classList.add('hidden'); return; }
-      document.getElementById('token-warning-text').innerHTML = msg;
-      banner.classList.remove('hidden');
-    }
-
-    async function syncAllData(manual = false) {
-      const url = getApiUrl();
-      const token = getAdminToken();
-      if (!url) {
-        setSyncBadge('offline', 'Local (Sem API)');
-        showTokenWarning('');
-        return;
-      }
-      if (!token) {
-        setSyncBadge('error', 'Sem Token Admin');
-        showTokenWarning('Informe o <strong>Token Admin</strong> nas Configurações para sincronizar com o Google Sheets.');
-        return;
-      }
-
-      setSyncBadge('syncing', 'Sincronizando...');
-      try {
-        const res = await fetch(`${url}?aba=all&token=${encodeURIComponent(token)}`);
+        const res = await fetch(`${getApiUrl()}?action=status&id=${encodeURIComponent(id)}`);
         const data = await res.json();
-        if (data && data.ok === false) {
-          setSyncBadge('error', 'Token Inválido');
-          showTokenWarning(data.erro || 'Acesso não autorizado. Verifique seu Token Admin.');
-          if (manual) showToast(data.erro || 'Token inválido.');
+        badge.textContent = "Online";
+        badge.className = "text-[11px] font-semibold bg-emerald-400/30 text-white px-2.5 py-1 rounded-full";
+        if (!data.ok) return;
+
+        document.getElementById("live-nome").textContent = data.nome || "-";
+        document.getElementById("live-placa").textContent = data.placa || "-";
+        document.getElementById("live-op-nf").textContent = `${data.operacao || "-"} • NF: ${data.nf || "N/A"}`;
+        document.getElementById("live-cliente").textContent = data.cliente || "-";
+        document.getElementById("live-updated").textContent = formatTime();
+
+        updateDriverStatusCard(data);
+      } catch (e) {
+        badge.textContent = "Reconectando...";
+        badge.className = "text-[11px] font-semibold bg-amber-400/30 text-white px-2.5 py-1 rounded-full";
+      }
+    }
+
+    function updateDriverStatusCard(d) {
+      const card = document.getElementById("live-status-card");
+      const iconBox = document.getElementById("live-status-icon");
+      const title = document.getElementById("live-status-title");
+      const desc = document.getElementById("live-status-desc");
+      const dockBox = document.getElementById("live-dock-box");
+
+      const stAg = d.statusAgendamento || "";
+      const stMot = d.statusMotorista || "Pendente";
+      const statusKey = stAg || stMot;
+
+      dockBox.classList.add("hidden");
+      card.classList.remove("pulse-ring");
+
+      if (stAg === "Chamado na Doca") {
+        card.className = "rounded-2xl p-6 border-2 bg-emerald-50 border-emerald-400 pulse-ring transition-all";
+        iconBox.className = "w-16 h-16 mx-auto rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mb-3";
+        iconBox.innerHTML = '<i data-lucide="bell-ring" class="w-8 h-8"></i>';
+        title.textContent = "CHAMADO PARA DOCA!";
+        desc.textContent = "Sua vez chegou! Dirija-se imediatamente à doca indicada.";
+        dockBox.classList.remove("hidden");
+        document.getElementById("live-dock-number").textContent = d.doca || "DOCA";
+        document.getElementById("live-ticket-number").textContent = d.senha ? `Senha: ${d.senha}` : "";
+        if (lastDriverStatus !== "Chamado na Doca") {
+          playChime();
+          if (navigator.vibrate) navigator.vibrate([300, 100, 300, 100, 500]);
+        }
+      } else if (stAg === "Em Operação") {
+        card.className = "rounded-2xl p-6 border-2 bg-indigo-50 border-indigo-300 transition-all";
+        iconBox.className = "w-16 h-16 mx-auto rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center mb-3";
+        iconBox.innerHTML = '<i data-lucide="package" class="w-8 h-8"></i>';
+        title.textContent = "Em Operação";
+        desc.textContent = `Carga/descarga em andamento na ${d.doca || "doca"}.`;
+      } else if (stAg === "Finalizado") {
+        card.className = "rounded-2xl p-6 border-2 bg-slate-100 border-slate-300 transition-all";
+        iconBox.className = "w-16 h-16 mx-auto rounded-full bg-slate-200 text-slate-600 flex items-center justify-center mb-3";
+        iconBox.innerHTML = '<i data-lucide="check-circle-2" class="w-8 h-8"></i>';
+        title.textContent = "Operação Finalizada";
+        desc.textContent = "Obrigado! Você já está liberado para sair.";
+      } else if (stMot === "Bloqueado") {
+        card.className = "rounded-2xl p-6 border-2 bg-red-50 border-red-300 transition-all";
+        iconBox.className = "w-16 h-16 mx-auto rounded-full bg-red-100 text-red-600 flex items-center justify-center mb-3";
+        iconBox.innerHTML = '<i data-lucide="shield-alert" class="w-8 h-8"></i>';
+        title.textContent = "Cadastro Bloqueado";
+        desc.textContent = "Procure a portaria para regularizar seus dados.";
+      } else if (stMot === "Aprovado") {
+        card.className = "rounded-2xl p-6 border-2 bg-blue-50 border-blue-300 transition-all";
+        iconBox.className = "w-16 h-16 mx-auto rounded-full bg-blue-100 text-blue-600 flex items-center justify-center mb-3";
+        iconBox.innerHTML = '<i data-lucide="thumbs-up" class="w-8 h-8"></i>';
+        title.textContent = "Cadastro Aprovado";
+        desc.textContent = stAg === "Aguardando no Pátio"
+          ? "Você está na fila do pátio. Aguarde ser chamado para a doca."
+          : "Aguardando liberação / agendamento pela portaria.";
+      } else {
+        card.className = "rounded-2xl p-6 border-2 bg-amber-50 border-amber-300 transition-all";
+        iconBox.className = "w-16 h-16 mx-auto rounded-full bg-amber-100 text-amber-600 flex items-center justify-center mb-3";
+        iconBox.innerHTML = '<i data-lucide="clock" class="w-8 h-8"></i>';
+        title.textContent = "Aguardando Aprovação";
+        desc.textContent = "Seu cadastro foi enviado e está sendo conferido pela portaria.";
+      }
+
+      lastDriverStatus = statusKey;
+      lucide.createIcons();
+    }
+
+    // =========================================================
+    // PAINEL ADMINISTRATIVO
+    // =========================================================
+    function initAdminApp() {
+      // Abas
+      document.querySelectorAll(".nav-btn").forEach(btn => {
+        btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+      });
+
+      // QR Code
+      renderQrCode();
+
+      // Cache local inicial
+      const cached = localStorage.getItem(KEYS.data);
+      if (cached) {
+        try {
+          const parsed = JSON.parse(cached);
+          state.motoristas = parsed.motoristas || [];
+          state.agendamentos = parsed.agendamentos || [];
+          state.alertas = parsed.alertas || [];
+          renderAll();
+        } catch (e) {}
+      }
+
+      // Form de agendamento
+      document.getElementById("ag-motorista").addEventListener("change", (e) => {
+        const mot = state.motoristas.find(m => String(m.ID) === String(e.target.value));
+        if (mot) {
+          document.getElementById("ag-operacao").value = mot["Operação"] === "Coleta" ? "Outbound" : "Inbound";
+        }
+      });
+
+      document.getElementById("agendamento-form").addEventListener("submit", createAgendamento);
+
+      // Sync inicial + polling 10s
+      syncAll(false);
+      setInterval(() => syncAll(false), 10000);
+    }
+
+    function switchTab(tab) {
+      document.querySelectorAll(".tab-panel").forEach(p => p.classList.add("hidden"));
+      document.getElementById("tab-" + tab).classList.remove("hidden");
+      document.querySelectorAll(".nav-btn").forEach(b => {
+        if (b.dataset.tab === tab) {
+          b.classList.add("bg-indigo-600", "text-white");
+          b.classList.remove("text-slate-300");
+        } else {
+          b.classList.remove("bg-indigo-600", "text-white");
+          b.classList.add("text-slate-300");
+        }
+      });
+    }
+
+    function getQrUrl() {
+      const base = window.location.href.split("?")[0];
+      return `${base}?modo=cadastro`;
+    }
+
+    function renderQrCode() {
+      const url = getQrUrl();
+      const box = document.getElementById("qrcode-box");
+      box.innerHTML = "";
+      new QRCode(box, { text: url, width: 180, height: 180 });
+      document.getElementById("qrcode-url-text").textContent = url;
+      document.getElementById("qrcode-open-link").href = url;
+    }
+
+    function copyQrUrl() {
+      navigator.clipboard.writeText(getQrUrl());
+      alert("Link de cadastro copiado!");
+    }
+
+    function openSettings() {
+      document.getElementById("cfg-api-url").value = getApiUrl();
+      document.getElementById("cfg-token").value = getToken();
+      const m = document.getElementById("settings-modal");
+      m.classList.remove("hidden");
+      m.classList.add("flex");
+    }
+
+    function closeSettings() {
+      const m = document.getElementById("settings-modal");
+      m.classList.add("hidden");
+      m.classList.remove("flex");
+    }
+
+    function toggleTokenVisibility() {
+      const input = document.getElementById("cfg-token");
+      input.type = input.type === "password" ? "text" : "password";
+    }
+
+    function saveSettings() {
+      const url = document.getElementById("cfg-api-url").value.trim() || DEFAULT_API_URL;
+      const tok = document.getElementById("cfg-token").value.trim();
+      localStorage.setItem(KEYS.apiUrl, url);
+      localStorage.setItem(KEYS.token, tok);
+      closeSettings();
+      syncAll(true);
+    }
+
+    function setSyncBadge(status, label) {
+      const el = document.getElementById("sync-status");
+      const colors = {
+        online: "bg-emerald-500/20 text-emerald-300",
+        syncing: "bg-amber-500/20 text-amber-300",
+        offline: "bg-red-500/20 text-red-300"
+      };
+      const dots = {
+        online: "bg-emerald-400",
+        syncing: "bg-amber-400",
+        offline: "bg-red-400"
+      };
+      el.className = `hidden sm:inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-full ${colors[status]}`;
+      el.innerHTML = `<span class="w-2 h-2 rounded-full ${dots[status]}"></span> ${label}`;
+    }
+
+    async function syncAll(manual) {
+      const token = getToken();
+      const banner = document.getElementById("token-banner");
+      const bannerMsg = document.getElementById("token-banner-msg");
+
+      if (!token) {
+        banner.classList.remove("hidden");
+        bannerMsg.textContent = "Informe o Token Admin em Configurações para ler e atualizar a planilha do Google Sheets.";
+        setSyncBadge("offline", "Sem Token");
+        return;
+      }
+
+      if (manual) setSyncBadge("syncing", "Sincronizando...");
+
+      try {
+        const res = await fetch(`${getApiUrl()}?aba=all&token=${encodeURIComponent(token)}`);
+        const json = await res.json();
+        if (!json.ok) {
+          banner.classList.remove("hidden");
+          bannerMsg.textContent = json.erro || "Token Admin inválido.";
+          setSyncBadge("offline", "Não autorizado");
           return;
         }
-        if (data.motoristas) state.motoristas = data.motoristas;
-        if (data.agendamentos) state.agendamentos = data.agendamentos;
-        if (data.alertas) state.alertas = data.alertas;
-        saveLocalState();
-        showTokenWarning('');
-        setSyncBadge('online', 'Sheets Online');
+        banner.classList.add("hidden");
+        state.motoristas = json.motoristas || [];
+        state.agendamentos = json.agendamentos || [];
+        state.alertas = json.alertas || [];
+        localStorage.setItem(KEYS.data, JSON.stringify({
+          motoristas: state.motoristas,
+          agendamentos: state.agendamentos,
+          alertas: state.alertas
+        }));
+        setSyncBadge("online", "Online");
         renderAll();
-        if (manual) showToast('Dados sincronizados com o Google Sheets!');
       } catch (err) {
-        console.error(err);
-        setSyncBadge('error', 'Erro de Rede');
-        if (manual) showToast('Não foi possível conectar ao Google Sheets.');
+        setSyncBadge("offline", "Offline");
       }
     }
 
-    async function postToSheets(payload, requireToken = true) {
-      const url = getApiUrl();
-      if (!url) return { ok: true, localOnly: true };
-      const body = requireToken ? { ...payload, token: getAdminToken() } : payload;
-      try {
-        const res = await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify(body)
-        });
-        return await res.json();
-      } catch (err) {
-        console.error('Erro POST Sheets:', err);
-        return { ok: false, erro: 'Falha de rede' };
+    async function adminPost(action, aba, dados) {
+      const token = getToken();
+      if (!token) {
+        openSettings();
+        return { ok: false, erro: "Token não configurado." };
       }
-    }
-
-    // =========================================================================
-    // NAVEGAÇÃO & CONFIGURAÇÕES
-    // =========================================================================
-    function switchTab(tabId) {
-      document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
-      document.getElementById(`tab-${tabId}`).classList.remove('hidden');
-      document.querySelectorAll('.nav-tab').forEach(btn => {
-        const active = btn.dataset.tab === tabId;
-        btn.className = 'nav-tab whitespace-nowrap inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition ' +
-          (active ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100');
+      const res = await fetch(getApiUrl(), {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ action, aba, dados, token })
       });
-      if (tabId === 'motoristas') renderQrCode();
-      lucide.createIcons();
+      return res.json();
     }
 
-    function openSettingsModal() {
-      document.getElementById('cfg-api-url').value = getApiUrl();
-      document.getElementById('cfg-admin-token').value = getAdminToken();
-      document.getElementById('settings-modal').classList.remove('hidden');
-      lucide.createIcons();
-    }
-    function closeSettingsModal() { document.getElementById('settings-modal').classList.add('hidden'); }
-    function toggleTokenVisibility() {
-      const input = document.getElementById('cfg-admin-token');
-      input.type = input.type === 'password' ? 'text' : 'password';
-    }
-    function saveSettings() {
-      localStorage.setItem(STORAGE_KEYS.API_URL, document.getElementById('cfg-api-url').value.trim());
-      localStorage.setItem(STORAGE_KEYS.TOKEN, document.getElementById('cfg-admin-token').value.trim());
-      closeSettingsModal();
-      syncAllData(true);
+    async function updateMotoristaStatus(id, status) {
+      const mot = state.motoristas.find(m => String(m.ID) === String(id));
+      if (mot) mot.Status = status;
+      renderAll();
+      await adminPost("updateStatus", "Motoristas", { ID: id, Status: status });
+      syncAll(false);
     }
 
-    // =========================================================================
-    // RENDERIZAÇÃO PRINCIPAL
-    // =========================================================================
-    function getDriverBadge(status) {
-      if (status === 'Aprovado') return '<span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800">Aprovado</span>';
-      if (status === 'Bloqueado') return '<span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800">Bloqueado</span>';
-      return '<span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800">Pendente</span>';
-    }
+    async function createAgendamento(e) {
+      e.preventDefault();
+      const motId = document.getElementById("ag-motorista").value;
+      const mot = state.motoristas.find(m => String(m.ID) === String(motId));
+      if (!mot || mot.Status !== "Aprovado") {
+        alert("Selecione um motorista com status Aprovado.");
+        return;
+      }
+      const operacao = document.getElementById("ag-operacao").value;
+      const doca = document.getElementById("ag-doca").value;
+      const dt = document.getElementById("ag-datahora").value;
+      const senha = (operacao === "Inbound" ? "IN-" : "OUT-") + String(state.agendamentos.length + 1).padStart(3, "0");
 
-    function getScheduleBadge(status) {
-      const map = {
-        'Agendado': 'bg-slate-100 text-slate-700',
-        'Aguardando no Pátio': 'bg-amber-100 text-amber-800',
-        'Chamado na Doca': 'bg-emerald-100 text-emerald-800 ring-2 ring-emerald-400',
-        'Em Operação': 'bg-blue-100 text-blue-800',
-        'Finalizado': 'bg-slate-200 text-slate-600'
+      const dados = {
+        "ID": "AG-" + Date.now(),
+        "Senha": senha,
+        "Operação": operacao,
+        "Data/Hora Agendada": dt.replace("T", " "),
+        "Motorista ID": mot.ID,
+        "Nome Motorista": mot["Nome Completo"],
+        "Placa": mot.Placa,
+        "Transportadora": mot.Transportadora,
+        "Doca": doca,
+        "Status": "Agendado",
+        "Solicitante": document.getElementById("ag-solicitante").value.trim(),
+        "Telefone Solicitante": document.getElementById("ag-telefone").value.trim(),
+        "Hora Check-in": "",
+        "Hora Chamada": "",
+        "Hora Fim": ""
       };
-      return `<span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${map[status] || 'bg-slate-100 text-slate-700'}">${status}</span>`;
+
+      const res = await adminPost("add", "Agendamentos", dados);
+      if (res.ok) {
+        document.getElementById("agendamento-form").reset();
+        syncAll(true);
+      } else {
+        alert(res.erro || "Erro ao criar agendamento.");
+      }
     }
 
+    async function updateAgStatus(id, newStatus) {
+      const ag = state.agendamentos.find(a => String(a.ID) === String(id));
+      const payload = { ID: id, Status: newStatus };
+      const now = formatTime();
+      if (newStatus === "Aguardando no Pátio") payload["Hora Check-in"] = now;
+      if (newStatus === "Chamado na Doca") payload["Hora Chamada"] = now;
+      if (newStatus === "Finalizado") payload["Hora Fim"] = now;
+
+      await adminPost("updateStatus", "Agendamentos", payload);
+
+      if (newStatus === "Chamado na Doca" && ag) {
+        playChime();
+        await adminPost("add", "Alertas", {
+          "ID": "ALT-" + Date.now(),
+          "Data/Hora": formatNow(),
+          "Destinatário": `${ag["Nome Motorista"]} (${ag.Placa})`,
+          "Canal": "Quiosque",
+          "Mensagem": `Senha ${ag.Senha} chamada para ${ag.Doca}.`,
+          "Status": "Enviado"
+        });
+      }
+      syncAll(true);
+    }
+
+    async function markAlertRead(id) {
+      await adminPost("updateStatus", "Alertas", { ID: id, Status: "Lido" });
+      syncAll(false);
+    }
+
+    function toggleFullScreen() {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      } else {
+        document.exitFullscreen();
+      }
+    }
+
+    // =========================================================
+    // RENDERIZAÇÃO
+    // =========================================================
     function renderAll() {
       renderDashboard();
-      renderDriverSelect();
-      renderSchedules();
-      renderDrivers();
+      renderMotoristas();
+      renderAgendamentos();
       renderKiosk();
-      renderAlerts();
-      updateBadges();
+      renderAlertas();
       lucide.createIcons();
-    }
-
-    function updateBadges() {
-      const pend = state.motoristas.filter(m => m.Status === 'Pendente').length;
-      const bPend = document.getElementById('badge-pending-drivers');
-      bPend.textContent = pend;
-      bPend.classList.toggle('hidden', pend === 0);
-
-      const unread = state.alertas.filter(a => a.Status !== 'Lido').length;
-      const bAlert = document.getElementById('badge-unread-alerts');
-      bAlert.textContent = unread;
-      bAlert.classList.toggle('hidden', unread === 0);
     }
 
     function renderDashboard() {
       const ags = state.agendamentos;
-      document.getElementById('kpi-agendados').textContent = ags.filter(a => a.Status === 'Agendado').length;
-      document.getElementById('kpi-patio').textContent = ags.filter(a => a.Status === 'Aguardando no Pátio').length;
-      document.getElementById('kpi-operacao').textContent = ags.filter(a => ['Chamado na Doca', 'Em Operação'].includes(a.Status)).length;
-      document.getElementById('kpi-finalizados').textContent = ags.filter(a => a.Status === 'Finalizado').length;
-      document.getElementById('kpi-pendentes').textContent = state.motoristas.filter(m => m.Status === 'Pendente').length;
+      const mots = state.motoristas;
+      document.getElementById("kpi-agendados").textContent = ags.filter(a => a.Status === "Agendado").length;
+      document.getElementById("kpi-patio").textContent = ags.filter(a => a.Status === "Aguardando no Pátio" || a.Status === "Chamado na Doca").length;
+      document.getElementById("kpi-operacao").textContent = ags.filter(a => a.Status === "Em Operação").length;
+      document.getElementById("kpi-finalizados").textContent = ags.filter(a => a.Status === "Finalizado").length;
+      document.getElementById("kpi-pendentes").textContent = mots.filter(m => m.Status === "Pendente").length;
+      document.getElementById("kpi-inbound").textContent = ags.filter(a => a["Operação"] === "Inbound").length;
+      document.getElementById("kpi-outbound").textContent = ags.filter(a => a["Operação"] === "Outbound").length;
 
-      const inb = ags.filter(a => a['Operação'] === 'Inbound').length;
-      const out = ags.filter(a => a['Operação'] === 'Outbound').length;
-      const total = Math.max(inb + out, 1);
-      document.getElementById('stat-inbound-txt').textContent = `${inb} (${Math.round(inb / total * 100)}%)`;
-      document.getElementById('stat-outbound-txt').textContent = `${out} (${Math.round(out / total * 100)}%)`;
-      document.getElementById('bar-inbound').style.width = `${inb / total * 100}%`;
-      document.getElementById('bar-outbound').style.width = `${out / total * 100}%`;
-
-      // Mapa de docas
-      document.getElementById('docks-grid').innerHTML = DOCKS.map(dock => {
-        const active = ags.find(a => a.Doca === dock && ['Chamado na Doca', 'Em Operação'].includes(a.Status));
+      const grid = document.getElementById("docks-grid");
+      grid.innerHTML = ["DOCA 01", "DOCA 02", "DOCA 03", "DOCA 04", "DOCA 05", "DOCA 06"].map(doca => {
+        const active = ags.find(a => a.Doca === doca && (a.Status === "Chamado na Doca" || a.Status === "Em Operação"));
         if (active) {
-          const isCall = active.Status === 'Chamado na Doca';
-          return `<div class="rounded-2xl p-3.5 border ${isCall ? 'bg-emerald-50 border-emerald-300' : 'bg-blue-50 border-blue-300'}">
+          return `
+            <div class="p-3.5 rounded-xl border border-indigo-200 bg-indigo-50">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-extrabold text-indigo-900">${doca}</span>
+                <span class="w-2.5 h-2.5 rounded-full bg-indigo-600"></span>
+              </div>
+              <p class="text-xs font-bold text-slate-800 mt-2 truncate">${active["Nome Motorista"]}</p>
+              <p class="text-[11px] text-slate-500">${active.Placa} • ${active.Status}</p>
+            </div>`;
+        }
+        return `
+          <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50">
             <div class="flex items-center justify-between">
-              <span class="text-xs font-extrabold text-slate-900">${dock}</span>
-              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${isCall ? 'bg-emerald-600 text-white' : 'bg-blue-600 text-white'}">${isCall ? 'Chamado' : 'Ocupada'}</span>
+              <span class="text-xs font-extrabold text-slate-700">${doca}</span>
+              <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
             </div>
-            <p class="font-mono text-xs font-black text-slate-800 mt-2">${active.Senha} • ${active.Placa}</p>
-            <p class="text-[11px] text-slate-600 truncate">${active['Nome Motorista']}</p>
+            <p class="text-xs font-semibold text-emerald-700 mt-2">Livre</p>
+            <p class="text-[11px] text-slate-400">Disponível</p>
           </div>`;
-        }
-        return `<div class="rounded-2xl p-3.5 border border-slate-200 bg-slate-50/70">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-bold text-slate-700">${dock}</span>
-            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200 text-slate-600">Livre</span>
-          </div>
-          <p class="text-[11px] text-slate-400 mt-3">Disponível</p>
-        </div>`;
-      }).join('');
+      }).join("");
+    }
 
-      // Fila ativa
-      const activeList = ags.filter(a => a.Status !== 'Finalizado');
-      document.getElementById('dash-queue-body').innerHTML = activeList.length
-        ? activeList.map(a => `
+    function renderMotoristas() {
+      const mots = [...state.motoristas].reverse();
+      document.getElementById("total-motoristas").textContent = mots.length;
+
+      // Select de aprovados no agendamento
+      const sel = document.getElementById("ag-motorista");
+      const aprovados = state.motoristas.filter(m => m.Status === "Aprovado");
+      sel.innerHTML = aprovados.length
+        ? `<option value="">Selecione um motorista...</option>` + aprovados.map(m => `<option value="${m.ID}">${m["Nome Completo"]} (${m.Placa})</option>`).join("")
+        : `<option value="">Nenhum motorista aprovado</option>`;
+
+      const tbody = document.getElementById("motoristas-tbody");
+      if (!mots.length) {
+        tbody.innerHTML = `<tr><td colspan="5" class="px-3 py-6 text-center text-slate-400">Nenhum motorista cadastrado ainda.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = mots.map(m => {
+        const badgeCls = m.Status === "Aprovado" ? "bg-emerald-100 text-emerald-700"
+          : m.Status === "Bloqueado" ? "bg-red-100 text-red-700"
+          : "bg-amber-100 text-amber-800";
+        return `
           <tr class="hover:bg-slate-50">
-            <td class="px-5 py-3 font-mono font-bold text-xs">${a.Senha} <span class="ml-1 font-sans text-[10px] text-slate-500">(${a['Operação']})</span></td>
-            <td class="px-5 py-3"><div class="font-bold text-xs text-slate-900">${a['Nome Motorista']}</div><div class="font-mono text-[11px] text-slate-500">${a.Placa} • ${a.Transportadora}</div></td>
-            <td class="px-5 py-3 text-xs font-bold text-slate-700">${a.Doca}</td>
-            <td class="px-5 py-3">${getScheduleBadge(a.Status)}</td>
-          </tr>`).join('')
-        : '<tr><td colspan="4" class="px-5 py-8 text-center text-xs text-slate-400">Nenhum veículo ativo na fila no momento.</td></tr>';
+            <td class="px-3 py-3">
+              <p class="font-bold text-slate-800">${m["Nome Completo"] || "-"}</p>
+              <p class="text-[11px] text-slate-500">${m["CPF/CNH"] || ""} • ${m["Telefone/WhatsApp"] || ""}</p>
+            </td>
+            <td class="px-3 py-3">
+              <p class="font-semibold text-slate-800">${m.Placa || "-"}</p>
+              <p class="text-[11px] text-slate-500">${m.Transportadora || ""} (${m["Tipo de Veículo"] || ""})</p>
+            </td>
+            <td class="px-3 py-3">
+              <span class="px-2 py-0.5 rounded bg-slate-100 font-semibold text-slate-700">${m["Operação"] || "-"}</span>
+              <p class="text-[11px] text-slate-500 mt-0.5">NF: ${m["Número da NF"] || "N/A"} • ${m["Cliente"] || "-"}</p>
+            </td>
+            <td class="px-3 py-3"><span class="px-2.5 py-1 rounded-full font-bold text-[10px] ${badgeCls}">${m.Status}</span></td>
+            <td class="px-3 py-3 text-right whitespace-nowrap space-x-1">
+              ${m.Status !== "Aprovado" ? `<button onclick="updateMotoristaStatus('${m.ID}', 'Aprovado')" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px]">Aprovar</button>` : ""}
+              ${m.Status !== "Bloqueado" ? `<button onclick="updateMotoristaStatus('${m.ID}', 'Bloqueado')" class="px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 font-bold text-[11px]">Bloquear</button>` : ""}
+            </td>
+          </tr>`;
+      }).join("");
     }
 
-    function renderDriverSelect() {
-      const sel = document.getElementById('ag-driver');
-      const current = sel.value;
-      sel.innerHTML = '<option value="">Selecione um motorista...</option>' +
-        state.motoristas.map(m => `<option value="${m.ID}">${m['Nome Completo']} (${m.Placa}) — [${m.Status}]</option>`).join('');
-      if (current) sel.value = current;
-      validateSelectedDriver();
-    }
-
-    function validateSelectedDriver() {
-      const id = document.getElementById('ag-driver').value;
-      const box = document.getElementById('ag-driver-validation');
-      const btn = document.getElementById('ag-submit-btn');
-      const m = state.motoristas.find(x => x.ID === id);
-      if (!m) { box.classList.add('hidden'); btn.disabled = true; return; }
-      box.classList.remove('hidden');
-
-      if (m.Status === 'Aprovado') {
-        const targetOp = m['Operação'] === 'Coleta' ? 'Outbound' : 'Inbound';
-        const opRadio = document.querySelector(`input[name="opType"][value="${targetOp}"]`);
-        if (opRadio) opRadio.checked = true;
-        box.className = 'mt-2 rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs text-emerald-800 font-semibold';
-        box.innerHTML = `✓ Motorista <strong>Aprovado</strong> (${m['Operação'] || 'Entrega'} → <strong>${targetOp}</strong>) • Cliente: <strong>${m.Cliente || '-'}</strong> • NF: <span class="font-mono">${m['Número da NF'] || 'N/A'}</span>`;
-        btn.disabled = false;
-      } else {
-        box.className = 'mt-2 rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 text-xs text-rose-800 font-semibold';
-        box.innerHTML = `⚠ Trava de segurança: motorista com status <strong>${m.Status}</strong>. Aprove na aba Motoristas antes de agendar.`;
-        btn.disabled = true;
-      }
-    }
-
-    async function handleScheduleSubmit(e) {
-      e.preventDefault();
-      const mId = document.getElementById('ag-driver').value;
-      const m = state.motoristas.find(x => x.ID === mId);
-      if (!m || m.Status !== 'Aprovado') {
-        showToast('Bloqueado: apenas motoristas Aprovados podem ser agendados.');
+    function renderAgendamentos() {
+      const ags = [...state.agendamentos].reverse();
+      const tbody = document.getElementById("agendamentos-tbody");
+      if (!ags.length) {
+        tbody.innerHTML = `<tr><td colspan="5" class="px-3 py-6 text-center text-slate-400">Nenhum agendamento registrado.</td></tr>`;
         return;
       }
-      const op = document.querySelector('input[name="opType"]:checked').value;
-      const prefix = op === 'Inbound' ? 'I' : 'O';
-      const senha = `${prefix}-${String(state.agendamentos.length + 1).padStart(3, '0')}`;
-      const rawDt = document.getElementById('ag-datetime').value;
-      const dtFmt = rawDt ? rawDt.replace('T', ' ') : nowDateTimeBR();
 
-      const newAg = {
-        'ID': 'AG-' + String(Date.now()).slice(-5),
-        'Senha': senha,
-        'Operação': op,
-        'Data/Hora Agendada': dtFmt,
-        'Motorista ID': m.ID,
-        'Nome Motorista': m['Nome Completo'],
-        'Placa': m.Placa,
-        'Transportadora': m.Transportadora,
-        'Doca': document.getElementById('ag-dock').value,
-        'Status': 'Agendado',
-        'Solicitante': document.getElementById('ag-solicitante').value.trim(),
-        'Telefone Solicitante': document.getElementById('ag-tel-sol').value.trim(),
-        'Hora Check-in': '',
-        'Hora Chamada': '',
-        'Hora Fim': ''
-      };
-      state.agendamentos.unshift(newAg);
-      saveLocalState();
-      renderAll();
-      e.target.reset();
-      showToast(`Agendamento ${senha} criado!`);
-      await postToSheets({ action: 'add', aba: 'Agendamentos', dados: newAg });
-    }
-
-    function renderSchedules() {
-      const filter = document.getElementById('ag-filter-status').value;
-      const list = filter === 'ALL' ? state.agendamentos : state.agendamentos.filter(a => a.Status === filter);
-      const tbody = document.getElementById('schedules-tbody');
-      if (!list.length) {
-        tbody.innerHTML = '<tr><td colspan="5" class="px-4 py-8 text-center text-xs text-slate-400">Nenhum agendamento encontrado.</td></tr>';
-        return;
-      }
-      tbody.innerHTML = list.map(a => {
-        let actions = '';
-        if (a.Status === 'Agendado') {
-          actions = `<button onclick="advanceSchedule('${a.ID}','Aguardando no Pátio')" class="px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold">Check-in</button>`;
-        } else if (a.Status === 'Aguardando no Pátio') {
-          actions = `<button onclick="advanceSchedule('${a.ID}','Chamado na Doca')" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">Chamar Doca</button>`;
-        } else if (a.Status === 'Chamado na Doca') {
-          actions = `<button onclick="advanceSchedule('${a.ID}','Em Operação')" class="px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold">Iniciar</button>`;
-        } else if (a.Status === 'Em Operação') {
-          actions = `<button onclick="advanceSchedule('${a.ID}','Finalizado')" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold">Finalizar</button>`;
+      tbody.innerHTML = ags.map(a => {
+        let actions = "";
+        if (a.Status === "Agendado") {
+          actions = `<button onclick="updateAgStatus('${a.ID}', 'Aguardando no Pátio')" class="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-bold text-[11px]">Check-in</button>`;
+        } else if (a.Status === "Aguardando no Pátio") {
+          actions = `<button onclick="updateAgStatus('${a.ID}', 'Chamado na Doca')" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px]">Chamar Doca</button>`;
+        } else if (a.Status === "Chamado na Doca") {
+          actions = `<button onclick="updateAgStatus('${a.ID}', 'Em Operação')" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[11px]">Iniciar</button>`;
+        } else if (a.Status === "Em Operação") {
+          actions = `<button onclick="updateAgStatus('${a.ID}', 'Finalizado')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-900 text-white font-bold text-[11px]">Finalizar</button>`;
         }
-        return `<tr class="hover:bg-slate-50">
-          <td class="px-4 py-3 font-mono font-bold text-xs">${a.Senha}<div class="text-[10px] font-sans text-slate-500">${a['Operação']}</div></td>
-          <td class="px-4 py-3"><div class="font-bold text-xs text-slate-900">${a['Nome Motorista']}</div><div class="font-mono text-[11px] text-slate-500">${a.Placa} • ${a.Transportadora}</div></td>
-          <td class="px-4 py-3 text-xs font-bold">${a.Doca}</td>
-          <td class="px-4 py-3">${getScheduleBadge(a.Status)}</td>
-          <td class="px-4 py-3 text-right whitespace-nowrap">${actions}</td>
-        </tr>`;
-      }).join('');
-    }
-
-    async function advanceSchedule(id, newStatus) {
-      const ag = state.agendamentos.find(a => a.ID === id);
-      if (!ag) return;
-      const driver = state.motoristas.find(m => m.ID === ag['Motorista ID']);
-      if (driver && driver.Status !== 'Aprovado' && (newStatus === 'Aguardando no Pátio' || newStatus === 'Chamado na Doca')) {
-        showToast(`Trava de segurança: ${driver['Nome Completo']} está ${driver.Status}.`);
-        return;
-      }
-
-      ag.Status = newStatus;
-      const patch = { ID: ag.ID, Status: newStatus };
-      const time = nowTimeBR();
-      if (newStatus === 'Aguardando no Pátio') { ag['Hora Check-in'] = time; patch['Hora Check-in'] = time; }
-      if (newStatus === 'Chamado na Doca') {
-        ag['Hora Chamada'] = time;
-        patch['Hora Chamada'] = time;
-        playDockChime();
-        const alertObj = {
-          'ID': 'ALT-' + String(Date.now()).slice(-5),
-          'Data/Hora': nowDateTimeBR(),
-          'Destinatário': `${ag.Solicitante || 'Solicitante'} / Quiosque`,
-          'Canal': 'WhatsApp',
-          'Mensagem': `CHAMADA: Senha ${ag.Senha} (${ag['Nome Motorista']} / ${ag.Placa}) direcionada para ${ag.Doca}.`,
-          'Status': 'Enviado'
-        };
-        state.alertas.unshift(alertObj);
-        postToSheets({ action: 'add', aba: 'Alertas', dados: alertObj });
-      }
-      if (newStatus === 'Finalizado') { ag['Hora Fim'] = time; patch['Hora Fim'] = time; }
-
-      saveLocalState();
-      renderAll();
-      showToast(`Status atualizado para: ${newStatus}`);
-      await postToSheets({ action: 'updateStatus', aba: 'Agendamentos', dados: patch });
-    }
-
-    function renderDrivers() {
-      document.getElementById('drivers-count-label').textContent = `${state.motoristas.length} cadastrados`;
-      const tbody = document.getElementById('drivers-tbody');
-      tbody.innerHTML = state.motoristas.map(m => `
-        <tr class="hover:bg-slate-50 transition">
-          <td class="px-5 py-3">
-            <div class="font-bold text-slate-900">${m['Nome Completo']}</div>
-            <div class="text-[11px] text-slate-400">${m['Telefone/WhatsApp'] || ''} • ${m['Data Cadastro'] || ''}</div>
-          </td>
-          <td class="px-5 py-3 font-mono text-xs text-slate-700">${m['CPF/CNH']}</td>
-          <td class="px-5 py-3">
-            <div class="flex flex-wrap items-center gap-1.5 mb-0.5">
-              ${m['Operação'] === 'Coleta'
-                ? '<span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-extrabold bg-indigo-50 text-indigo-700 border border-indigo-200">↑ Coleta</span>'
-                : '<span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-extrabold bg-blue-50 text-blue-700 border border-blue-200">↓ Entrega</span>'}
-              <span class="text-xs font-bold text-slate-800">${m.Cliente || '-'}</span>
-            </div>
-            <div class="font-mono text-[11px] text-slate-500">NF: ${m['Número da NF'] || 'N/A'}</div>
-          </td>
-          <td class="px-5 py-3">
-            <div class="text-xs font-semibold text-slate-800">${m.Transportadora}</div>
-            <div class="font-mono text-xs text-slate-500">${m.Placa} • ${m['Tipo de Veículo']}</div>
-          </td>
-          <td class="px-5 py-3">${getDriverBadge(m.Status)}</td>
-          <td class="px-5 py-3 text-right space-x-1.5 whitespace-nowrap">
-            ${m.Status !== 'Aprovado' ? `<button onclick="setDriverStatus('${m.ID}','Aprovado')" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition">Aprovar</button>` : ''}
-            ${m.Status !== 'Bloqueado' ? `<button onclick="setDriverStatus('${m.ID}','Bloqueado')" class="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 text-xs font-bold transition">Bloquear</button>` : ''}
-          </td>
-        </tr>`).join('');
-    }
-
-    async function setDriverStatus(id, status) {
-      const m = state.motoristas.find(x => x.ID === id);
-      if (!m) return;
-      m.Status = status;
-      saveLocalState();
-      renderAll();
-      showToast(`Motorista ${m['Nome Completo']} agora está ${status}.`);
-      await postToSheets({ action: 'updateStatus', aba: 'Motoristas', dados: { ID: id, Status: status } });
-    }
-
-    async function handleDriverSubmit(e, isStandalone) {
-      e.preventDefault();
-      const prefix = isStandalone ? 'st' : 'ad';
-      const operacao = isStandalone
-        ? (document.querySelector('input[name="st-operacao"]:checked')?.value || 'Entrega')
-        : document.getElementById('ad-operacao').value;
-      const numNF = document.getElementById(`${prefix}-nf`).value.trim() || 'N/A';
-      const cliente = document.getElementById(`${prefix}-cliente`).value.trim();
-
-      const newDriver = {
-        'ID': 'MOT-' + String(Date.now()).slice(-5),
-        'Nome Completo': document.getElementById(`${prefix}-nome`).value.trim(),
-        'CPF/CNH': document.getElementById(`${prefix}-doc`).value.trim(),
-        'Telefone/WhatsApp': document.getElementById(`${prefix}-tel`).value.trim(),
-        'Transportadora': document.getElementById(`${prefix}-transp`).value.trim(),
-        'Placa': document.getElementById(`${prefix}-placa`).value.trim().toUpperCase(),
-        'Tipo de Veículo': document.getElementById(`${prefix}-veiculo`).value,
-        'Operação': operacao,
-        'Número da NF': numNF,
-        'Cliente': cliente,
-        'Status': 'Pendente',
-        'Data Cadastro': nowDateTimeBR()
-      };
-
-      if (isStandalone) {
-        const btn = document.getElementById('st-submit-btn');
-        btn.disabled = true;
-        btn.innerHTML = '<span>Enviando...</span>';
-        const resp = await postToSheets({ action: 'add', aba: 'Motoristas', dados: newDriver }, false);
-        btn.disabled = false;
-        btn.innerHTML = '<i data-lucide="send" class="w-4 h-4"></i><span>Enviar Cadastro para Aprovação</span>';
-        // Salva localmente também para fallback e inicia tracker ao vivo
-        state.motoristas.unshift(newDriver);
-        saveLocalState();
-        localStorage.setItem(STORAGE_KEYS.DRIVER_PROTOCOL, JSON.stringify({
-          id: (resp && resp.id) || newDriver.ID,
-          nome: newDriver['Nome Completo'],
-          placa: newDriver.Placa,
-          veiculo: newDriver['Tipo de Veículo'],
-          operacao: newDriver['Operação'],
-          cliente: newDriver.Cliente,
-          nf: newDriver['Número da NF']
-        }));
-        showDriverTracker();
-        return;
-      }
-
-      state.motoristas.unshift(newDriver);
-      const alertObj = {
-        'ID': 'ALT-' + String(Date.now()).slice(-5),
-        'Data/Hora': nowDateTimeBR(),
-        'Destinatário': 'Portaria / Coordenação',
-        'Canal': 'Quiosque',
-        'Mensagem': `Novo autocadastro (${operacao}): ${newDriver['Nome Completo']} • Cliente: ${cliente} • NF: ${numNF} (${newDriver.Placa}).`,
-        'Status': 'Enviado'
-      };
-      state.alertas.unshift(alertObj);
-      saveLocalState();
-      renderAll();
-      e.target.reset();
-      showToast('Motorista registrado como Pendente!');
-      await postToSheets({ action: 'add', aba: 'Motoristas', dados: newDriver });
-      await postToSheets({ action: 'add', aba: 'Alertas', dados: alertObj });
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="px-3 py-3">
+              <p class="font-bold text-indigo-700">${a.Senha || "-"}</p>
+              <p class="text-[11px] font-semibold text-slate-600">${a.Doca || "-"}</p>
+            </td>
+            <td class="px-3 py-3">
+              <p class="font-bold text-slate-800">${a["Nome Motorista"] || "-"}</p>
+              <p class="text-[11px] text-slate-500">${a.Placa || ""} • ${a.Transportadora || ""}</p>
+            </td>
+            <td class="px-3 py-3">${a["Operação"] || "-"}</td>
+            <td class="px-3 py-3 font-semibold text-slate-700">${a.Status || "-"}</td>
+            <td class="px-3 py-3 text-right whitespace-nowrap">${actions}</td>
+          </tr>`;
+      }).join("");
     }
 
     function renderKiosk() {
-      const current = state.agendamentos.find(a => a.Status === 'Chamado na Doca');
-      const card = document.getElementById('kiosk-current-card');
+      const chamados = state.agendamentos.filter(a => a.Status === "Chamado na Doca");
+      const current = chamados.length ? chamados[chamados.length - 1] : null;
+
       if (current) {
-        if (lastKioskCallId && lastKioskCallId !== current.ID) playDockChime();
-        lastKioskCallId = current.ID;
-        card.classList.add('animate-pulse-dock');
-        document.getElementById('kiosk-current-dock').textContent = current.Doca;
-        document.getElementById('kiosk-current-senha').textContent = current.Senha;
-        document.getElementById('kiosk-current-placa').textContent = current.Placa;
-        document.getElementById('kiosk-current-driver').textContent = current['Nome Motorista'];
-        document.getElementById('kiosk-call-time').textContent = current['Hora Chamada'] || nowTimeBR();
+        if (state.lastCalledId && state.lastCalledId !== current.ID) playChime();
+        state.lastCalledId = current.ID;
+        document.getElementById("kiosk-dock").textContent = current.Doca || "--";
+        document.getElementById("kiosk-driver").textContent = current["Nome Motorista"] || "";
+        document.getElementById("kiosk-plate").textContent = `Placa: ${current.Placa || "---"}`;
+        document.getElementById("kiosk-ticket").textContent = `Senha: ${current.Senha || "---"}`;
       } else {
-        card.classList.remove('animate-pulse-dock');
-        document.getElementById('kiosk-current-dock').textContent = '--';
-        document.getElementById('kiosk-current-senha').textContent = '--';
-        document.getElementById('kiosk-current-placa').textContent = '--';
-        document.getElementById('kiosk-current-driver').textContent = 'Aguardando chamada';
-        document.getElementById('kiosk-call-time').textContent = '--:--';
+        document.getElementById("kiosk-dock").textContent = "--";
+        document.getElementById("kiosk-driver").textContent = "Aguardando chamada...";
+        document.getElementById("kiosk-plate").textContent = "Placa: ---";
+        document.getElementById("kiosk-ticket").textContent = "Senha: ---";
       }
 
-      const nextList = state.agendamentos.filter(a => a.Status === 'Aguardando no Pátio');
-      document.getElementById('kiosk-next-list').innerHTML = nextList.length
-        ? nextList.map(a => `
-          <div class="rounded-2xl bg-slate-800/80 border border-slate-700 p-3.5 flex items-center justify-between">
-            <div>
-              <p class="font-mono text-lg font-black text-amber-400">${a.Senha}</p>
-              <p class="text-xs font-bold text-white truncate max-w-[140px]">${a['Nome Motorista']}</p>
-            </div>
-            <div class="text-right">
-              <p class="font-mono text-xs font-bold text-slate-300">${a.Placa}</p>
-              <p class="text-[10px] text-slate-400">${a.Doca}</p>
-            </div>
-          </div>`).join('')
-        : '<p class="text-xs text-slate-500 text-center py-6">Nenhum veículo aguardando no pátio.</p>';
+      const fila = state.agendamentos.filter(a => a.Status === "Aguardando no Pátio");
+      const qEl = document.getElementById("kiosk-queue");
+      qEl.innerHTML = fila.length
+        ? fila.slice(0, 6).map(a => `
+            <div class="p-3.5 rounded-2xl bg-slate-800/80 flex items-center justify-between">
+              <div>
+                <p class="font-bold text-sm">${a["Nome Motorista"]}</p>
+                <p class="text-xs text-slate-400">${a.Placa} • ${a["Operação"]}</p>
+              </div>
+              <span class="text-xs font-extrabold text-amber-400">${a.Senha}</span>
+            </div>`).join("")
+        : `<p class="text-xs text-slate-500">Nenhum veículo aguardando no pátio.</p>`;
     }
 
-    function toggleKioskFullscreen() {
-      const el = document.getElementById('kiosk-screen');
-      if (!document.fullscreenElement) el.requestFullscreen?.();
-      else document.exitFullscreen?.();
+    function renderAlertas() {
+      const list = [...state.alertas].reverse();
+      const unread = list.filter(a => a.Status !== "Lido").length;
+      const badge = document.getElementById("badge-alertas");
+      badge.textContent = unread;
+      badge.classList.toggle("hidden", unread === 0);
+
+      const el = document.getElementById("alertas-list");
+      el.innerHTML = list.length
+        ? list.map(a => `
+            <div class="p-4 rounded-xl border ${a.Status === "Lido" ? "bg-slate-50 border-slate-200" : "bg-indigo-50/60 border-indigo-200"} flex items-center justify-between gap-4">
+              <div>
+                <p class="text-xs font-bold text-slate-800">${a.Mensagem || ""}</p>
+                <p class="text-[11px] text-slate-500 mt-0.5">${a["Destinatário"] || ""} • ${a.Canal || ""} • ${a["Data/Hora"] || ""}</p>
+              </div>
+              ${a.Status !== "Lido" ? `<button onclick="markAlertRead('${a.ID}')" class="px-3 py-1.5 rounded-lg bg-white border border-indigo-200 text-indigo-700 text-xs font-bold hover:bg-indigo-50">Marcar como Lido</button>` : `<span class="text-[11px] text-slate-400 font-semibold">Lido</span>`}
+            </div>`).join("")
+        : `<p class="text-xs text-slate-400 text-center py-6">Nenhum alerta registrado.</p>`;
     }
-
-    function renderAlerts() {
-      const box = document.getElementById('alerts-list');
-      if (!state.alertas.length) {
-        box.innerHTML = '<div class="px-5 py-8 text-center text-xs text-slate-400">Nenhum alerta registrado.</div>';
-        return;
-      }
-      box.innerHTML = state.alertas.map(a => `
-        <div class="px-5 py-3.5 flex items-start justify-between gap-3 ${a.Status === 'Lido' ? 'bg-white' : 'bg-blue-50/50'}">
-          <div>
-            <div class="flex items-center gap-2 text-[11px] text-slate-500 font-semibold">
-              <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-bold">${a.Canal}</span>
-              <span>${a['Data/Hora']}</span>
-              <span>• ${a['Destinatário']}</span>
-            </div>
-            <p class="text-xs font-semibold text-slate-800 mt-1">${a.Mensagem}</p>
-          </div>
-          ${a.Status !== 'Lido' ? `<button onclick="markAlertRead('${a.ID}')" class="shrink-0 px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-[11px] font-bold text-slate-700">Lido</button>` : '<span class="text-[10px] font-bold text-slate-400">Lido</span>'}
-        </div>`).join('');
-    }
-    function markAlertRead(id) {
-      const a = state.alertas.find(x => x.ID === id);
-      if (a) a.Status = 'Lido';
-      saveLocalState();
-      renderAlerts();
-      updateBadges();
-    }
-    function markAllAlertsRead() {
-      state.alertas.forEach(a => a.Status = 'Lido');
-      saveLocalState();
-      renderAlerts();
-      updateBadges();
-    }
-
-    function renderQrCode() {
-      const base = window.location.href.split('?')[0];
-      const targetUrl = `${base}?modo=cadastro`;
-      document.getElementById('qr-url-preview').textContent = targetUrl;
-      document.getElementById('qr-open-link').href = targetUrl;
-      const box = document.getElementById('qrcode-box');
-      box.innerHTML = '';
-      if (typeof QRCode !== 'undefined') {
-        new QRCode(box, { text: targetUrl, width: 170, height: 170, colorDark: '#0f172a', colorLight: '#ffffff' });
-      }
-    }
-    function copyQrLink() {
-      const url = document.getElementById('qr-url-preview').textContent;
-      const ta = document.createElement('textarea');
-      ta.value = url;
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand('copy');
-      document.body.removeChild(ta);
-      showToast('Link do QR Code copiado!');
-    }
-
-    // =========================================================================
-    // MODO STANDALONE MOBILE: ACOMPANHAMENTO AO VIVO DO MOTORISTA
-    // =========================================================================
-    function enableDriverAlertSound() {
-      driverSoundEnabled = true;
-      playDockChime();
-      if (navigator.vibrate) navigator.vibrate([150, 80, 150]);
-      document.getElementById('trk-sound-label').textContent = 'Alertas Sonoros & Vibração Ativos ✓';
-      document.getElementById('trk-sound-btn').classList.replace('bg-blue-600', 'bg-emerald-600');
-      showToast('Alertas sonoros ativados neste aparelho!');
-    }
-
-    function resetDriverProtocol() {
-      localStorage.removeItem(STORAGE_KEYS.DRIVER_PROTOCOL);
-      lastDriverStatusKey = '';
-      document.getElementById('st-tracker-container').classList.add('hidden');
-      document.getElementById('st-form-container').classList.remove('hidden');
-      document.getElementById('st-driver-form').reset();
-      lucide.createIcons();
-    }
-
-    function showDriverTracker() {
-      const saved = JSON.parse(localStorage.getItem(STORAGE_KEYS.DRIVER_PROTOCOL) || 'null');
-      if (!saved) return;
-      document.getElementById('st-form-container').classList.add('hidden');
-      document.getElementById('st-tracker-container').classList.remove('hidden');
-      document.getElementById('trk-protocol').textContent = saved.id;
-      document.getElementById('trk-nome').textContent = saved.nome || '-';
-      document.getElementById('trk-placa').textContent = `${saved.placa || '-'} (${saved.veiculo || '-'})`;
-      document.getElementById('trk-op').textContent = saved.operacao || '-';
-      document.getElementById('trk-cliente-nf').textContent = `${saved.cliente || '-'} / NF: ${saved.nf || 'N/A'}`;
-      lucide.createIcons();
-      pollDriverStatus();
-    }
-
-    function applyDriverTrackerUI(data) {
-      const card = document.getElementById('trk-status-card');
-      const iconBox = document.getElementById('trk-status-icon');
-      const title = document.getElementById('trk-status-title');
-      const desc = document.getElementById('trk-status-desc');
-      const dockBox = document.getElementById('trk-dock-box');
-
-      const stMot = data.statusMotorista || 'Pendente';
-      const stAg = data.statusAgendamento || '';
-      const key = `${stMot}|${stAg}|${data.doca || ''}`;
-
-      // Padrão: Pendente
-      let cfg = {
-        cls: 'bg-amber-50 border-amber-300 text-amber-900',
-        iconBg: 'bg-amber-200/70',
-        icon: 'clock',
-        iconColor: 'text-amber-700',
-        title: 'Aguardando Aprovação',
-        desc: 'Seus dados estão em análise pela portaria. Mantenha esta tela aberta.'
-      };
-      dockBox.classList.add('hidden');
-
-      if (stMot === 'Bloqueado') {
-        cfg = {
-          cls: 'bg-rose-50 border-rose-400 text-rose-900',
-          iconBg: 'bg-rose-200/80',
-          icon: 'shield-x',
-          iconColor: 'text-rose-700',
-          title: 'Bloqueado — Procure a Portaria',
-          desc: 'Há uma pendência no seu cadastro. Dirija-se à guarita para regularização.'
-        };
-      } else if (stAg === 'Finalizado') {
-        cfg = {
-          cls: 'bg-slate-100 border-slate-300 text-slate-800',
-          iconBg: 'bg-slate-200',
-          icon: 'check-circle-2',
-          iconColor: 'text-slate-600',
-          title: 'Finalizado — Obrigado!',
-          desc: 'Sua operação foi concluída com sucesso. Tenha uma excelente viagem!'
-        };
-      } else if (stAg === 'Em Operação') {
-        cfg = {
-          cls: 'bg-purple-50 border-purple-400 text-purple-950',
-          iconBg: 'bg-purple-200/80',
-          icon: 'loader',
-          iconColor: 'text-purple-700',
-          title: 'Em Operação',
-          desc: `Carga/descarga em andamento na ${data.doca || 'doca indicada'}.`
-        };
-        dockBox.classList.remove('hidden');
-      } else if (stAg === 'Chamado na Doca') {
-        cfg = {
-          cls: 'bg-emerald-500 border-emerald-700 text-white animate-pulse-dock',
-          iconBg: 'bg-white/25',
-          icon: 'bell-ring',
-          iconColor: 'text-white',
-          title: `CHAMADO PARA ${data.doca || 'DOCA'}!`,
-          desc: 'Dirija-se imediatamente à doca indicada acima com atenção às normas de segurança.'
-        };
-        dockBox.classList.remove('hidden');
-        if (lastDriverStatusKey !== key) {
-          if (driverSoundEnabled) playDockChime();
-          if (navigator.vibrate) navigator.vibrate([300, 120, 300, 120, 500]);
-        }
-      } else if (stMot === 'Aprovado') {
-        cfg = {
-          cls: 'bg-blue-50 border-blue-300 text-blue-950',
-          iconBg: 'bg-blue-200/70',
-          icon: 'badge-check',
-          iconColor: 'text-blue-700',
-          title: 'Aprovado — Aguardando no Pátio',
-          desc: 'Seu acesso está liberado! Aguarde o chamado da sua doca nesta tela.'
-        };
-        if (data.senha || data.doca) dockBox.classList.remove('hidden');
-      }
-
-      card.className = `rounded-3xl p-6 text-center border-2 transition-all duration-300 ${cfg.cls}`;
-      iconBox.className = `w-16 h-16 mx-auto rounded-2xl ${cfg.iconBg} flex items-center justify-center mb-3`;
-      iconBox.innerHTML = `<i data-lucide="${cfg.icon}" class="w-8 h-8 ${cfg.iconColor}"></i>`;
-      title.textContent = cfg.title;
-      desc.textContent = cfg.desc;
-      document.getElementById('trk-senha').textContent = data.senha || '--';
-      document.getElementById('trk-doca').textContent = data.doca || '--';
-      document.getElementById('trk-last-update').textContent = nowTimeBR();
-      lastDriverStatusKey = key;
-      lucide.createIcons();
-    }
-
-    async function pollDriverStatus() {
-      const saved = JSON.parse(localStorage.getItem(STORAGE_KEYS.DRIVER_PROTOCOL) || 'null');
-      if (!saved) return;
-      const url = getApiUrl();
-      const warn = document.getElementById('trk-api-warning');
-      if (!url) {
-        warn.classList.remove('hidden');
-        warn.textContent = 'Modo demonstração local (sem URL da API do Google Sheets configurada).';
-        const localMot = state.motoristas.find(m => m.ID === saved.id) || { Status: 'Pendente' };
-        const localAg = state.agendamentos.find(a => a['Motorista ID'] === saved.id);
-        applyDriverTrackerUI({
-          statusMotorista: localMot.Status,
-          statusAgendamento: localAg ? localAg.Status : '',
-          senha: localAg ? localAg.Senha : '',
-          doca: localAg ? localAg.Doca : ''
-        });
-        return;
-      }
-      warn.classList.add('hidden');
-      try {
-        const res = await fetch(`${url}?action=status&id=${encodeURIComponent(saved.id)}`);
-        const data = await res.json();
-        if (data && data.ok) {
-          applyDriverTrackerUI(data);
-        }
-      } catch (err) {
-        console.warn('Erro ao consultar status do motorista:', err);
-      }
-    }
-
-    // =========================================================================
-    // INICIALIZAÇÃO
-    // =========================================================================
-    window.addEventListener('DOMContentLoaded', () => {
-      loadLocalState();
-      const params = new URLSearchParams(window.location.search);
-      isStandaloneMode = params.get('modo') === 'cadastro';
-
-      if (isStandaloneMode) {
-        document.getElementById('main-app-shell').classList.add('hidden');
-        document.getElementById('standalone-driver-view').classList.remove('hidden');
-        if (localStorage.getItem(STORAGE_KEYS.DRIVER_PROTOCOL)) showDriverTracker();
-        pollTimer = setInterval(pollDriverStatus, 10000);
-      } else {
-        renderAll();
-        if (getApiUrl() && getAdminToken()) syncAllData(false);
-        pollTimer = setInterval(() => {
-          if (getApiUrl() && getAdminToken()) syncAllData(false);
-        }, 10000);
-      }
-      lucide.createIcons();
-    });
   </script>
 </body>
 </html>
