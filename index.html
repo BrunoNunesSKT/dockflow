@@ -309,7 +309,7 @@
 
         <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
           <h3 class="font-bold text-slate-900 mb-4 flex items-center gap-2">
-            <i data-lucide="layout-grid" class="w-4 h-4 text-indigo-600"></i> Status das Docas (01 a 06)
+            <i data-lucide="layout-grid" class="w-4 h-4 text-indigo-600"></i> Status das Docas (01–08 Frontal • 09–10 Fundos)
           </h3>
           <div id="docks-grid" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3"></div>
         </div>
@@ -338,12 +338,16 @@
                 <div>
                   <label class="block text-xs font-semibold text-slate-600 mb-1">Doca *</label>
                   <select id="ag-doca" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
-                    <option value="DOCA 01">DOCA 01</option>
-                    <option value="DOCA 02">DOCA 02</option>
-                    <option value="DOCA 03">DOCA 03</option>
-                    <option value="DOCA 04">DOCA 04</option>
-                    <option value="DOCA 05">DOCA 05</option>
-                    <option value="DOCA 06">DOCA 06</option>
+                    <option value="DOCA 01">DOCA 01 (Frontal)</option>
+                    <option value="DOCA 02">DOCA 02 (Frontal)</option>
+                    <option value="DOCA 03">DOCA 03 (Frontal)</option>
+                    <option value="DOCA 04">DOCA 04 (Frontal)</option>
+                    <option value="DOCA 05">DOCA 05 (Frontal)</option>
+                    <option value="DOCA 06">DOCA 06 (Frontal)</option>
+                    <option value="DOCA 07">DOCA 07 (Frontal)</option>
+                    <option value="DOCA 08">DOCA 08 (Frontal)</option>
+                    <option value="DOCA 09">DOCA 09 (Fundos)</option>
+                    <option value="DOCA 10">DOCA 10 (Fundos)</option>
                   </select>
                 </div>
               </div>
@@ -1209,26 +1213,41 @@
       document.getElementById("metric-total").textContent = formatDuration(avg(totais));
 
       const grid = document.getElementById("docks-grid");
-      grid.innerHTML = ["DOCA 01", "DOCA 02", "DOCA 03", "DOCA 04", "DOCA 05", "DOCA 06"].map(doca => {
-        const active = ags.find(a => a.Doca === doca && (a.Status === "Chamado na Doca" || a.Status === "Em Operação"));
+      const allDocks = [
+        { nome: "DOCA 01", setor: "Frontal" },
+        { nome: "DOCA 02", setor: "Frontal" },
+        { nome: "DOCA 03", setor: "Frontal" },
+        { nome: "DOCA 04", setor: "Frontal" },
+        { nome: "DOCA 05", setor: "Frontal" },
+        { nome: "DOCA 06", setor: "Frontal" },
+        { nome: "DOCA 07", setor: "Frontal" },
+        { nome: "DOCA 08", setor: "Frontal" },
+        { nome: "DOCA 09", setor: "Fundos" },
+        { nome: "DOCA 10", setor: "Fundos" }
+      ];
+      grid.className = "grid grid-cols-2 md:grid-cols-5 gap-3";
+      grid.innerHTML = allDocks.map(d => {
+        const active = ags.find(a => a.Doca === d.nome && (a.Status === "Chamado na Doca" || a.Status === "Em Operação"));
         if (active) {
           return `
             <div class="p-3.5 rounded-xl border border-indigo-200 bg-indigo-50">
               <div class="flex items-center justify-between">
-                <span class="text-xs font-extrabold text-indigo-900">${doca}</span>
+                <span class="text-xs font-extrabold text-indigo-900">${d.nome}</span>
                 <span class="w-2.5 h-2.5 rounded-full bg-indigo-600"></span>
               </div>
-              <p class="text-xs font-bold text-slate-800 mt-2 truncate">${active["Nome Motorista"]}</p>
+              <p class="text-[10px] font-semibold text-indigo-700/80">${d.setor}</p>
+              <p class="text-xs font-bold text-slate-800 mt-1.5 truncate">${active["Nome Motorista"]}</p>
               <p class="text-[11px] text-slate-500">${active.Placa} • ${active.Status}</p>
             </div>`;
         }
         return `
           <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50">
             <div class="flex items-center justify-between">
-              <span class="text-xs font-extrabold text-slate-700">${doca}</span>
+              <span class="text-xs font-extrabold text-slate-700">${d.nome}</span>
               <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
             </div>
-            <p class="text-xs font-semibold text-emerald-700 mt-2">Livre</p>
+            <p class="text-[10px] font-semibold text-slate-400">${d.setor}</p>
+            <p class="text-xs font-semibold text-emerald-700 mt-1.5">Livre</p>
             <p class="text-[11px] text-slate-400">Disponível</p>
           </div>`;
       }).join("");
@@ -1286,7 +1305,7 @@
         return;
       }
 
-      const dockOptions = ["DOCA 01", "DOCA 02", "DOCA 03", "DOCA 04", "DOCA 05", "DOCA 06"];
+      const dockOptions = ["DOCA 01", "DOCA 02", "DOCA 03", "DOCA 04", "DOCA 05", "DOCA 06", "DOCA 07", "DOCA 08", "DOCA 09", "DOCA 10"];
 
       tbody.innerHTML = ags.map(a => {
         let actions = "";
