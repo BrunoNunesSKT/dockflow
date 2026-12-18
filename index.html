@@ -276,6 +276,37 @@
           </div>
         </div>
 
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <h3 class="font-bold text-slate-900 text-sm flex items-center gap-2">
+              <i data-lucide="timer" class="w-4 h-4 text-indigo-600"></i> Tempo Médio por Etapa
+            </h3>
+            <span class="text-[11px] text-slate-400">Calculado automaticamente com base nas movimentações</span>
+          </div>
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div class="p-3 rounded-xl bg-amber-50/70 border border-amber-100">
+              <p class="text-[11px] font-semibold text-amber-800">Espera no Pátio</p>
+              <p id="metric-espera" class="text-xl font-extrabold text-amber-700 mt-0.5">--</p>
+              <p class="text-[10px] text-amber-700/70">Check-in → Chamada</p>
+            </div>
+            <div class="p-3 rounded-xl bg-blue-50/70 border border-blue-100">
+              <p class="text-[11px] font-semibold text-blue-800">Manobra / Doca</p>
+              <p id="metric-manobra" class="text-xl font-extrabold text-blue-700 mt-0.5">--</p>
+              <p class="text-[10px] text-blue-700/70">Chamada → Início</p>
+            </div>
+            <div class="p-3 rounded-xl bg-indigo-50/70 border border-indigo-100">
+              <p class="text-[11px] font-semibold text-indigo-800">Operação na Doca</p>
+              <p id="metric-operacao" class="text-xl font-extrabold text-indigo-700 mt-0.5">--</p>
+              <p class="text-[10px] text-indigo-700/70">Início → Fim</p>
+            </div>
+            <div class="p-3 rounded-xl bg-emerald-50/70 border border-emerald-100">
+              <p class="text-[11px] font-semibold text-emerald-800">Lead Time Total</p>
+              <p id="metric-total" class="text-xl font-extrabold text-emerald-700 mt-0.5">--</p>
+              <p class="text-[10px] text-emerald-700/70">Check-in → Fim</p>
+            </div>
+          </div>
+        </div>
+
         <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
           <h3 class="font-bold text-slate-900 mb-4 flex items-center gap-2">
             <i data-lucide="layout-grid" class="w-4 h-4 text-indigo-600"></i> Status das Docas (01 a 06)
@@ -556,6 +587,38 @@
 
     function formatTime() {
       return new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+    }
+
+    function parseMinutes(val) {
+      if (!val) return null;
+      const s = String(val).trim();
+      const match = s.match(/(\d{1,2}):(\d{2})/);
+      if (!match) return null;
+      return parseInt(match[1], 10) * 60 + parseInt(match[2], 10);
+    }
+
+    function diffMinutes(startVal, endVal) {
+      const a = parseMinutes(startVal);
+      const b = parseMinutes(endVal);
+      if (a === null || b === null) return null;
+      let diff = b - a;
+      if (diff < 0) diff += 24 * 60; // trata virada de meia-noite
+      return diff;
+    }
+
+    function formatDuration(mins) {
+      if (mins === null || mins === undefined || isNaN(mins)) return "--";
+      const m = Math.round(mins);
+      if (m < 60) return `${m} min`;
+      const h = Math.floor(m / 60);
+      const rem = m % 60;
+      return rem > 0 ? `${h}h ${rem}m` : `${h}h`;
+    }
+
+    function avg(arr) {
+      const valid = arr.filter(v => v !== null && v !== undefined && !isNaN(v));
+      if (!valid.length) return null;
+      return valid.reduce((acc, v) => acc + v, 0) / valid.length;
     }
 
     // =========================================================
@@ -939,6 +1002,7 @@
             "Telefone Solicitante": mot["Telefone/WhatsApp"] || "",
             "Hora Check-in": nowTime,
             "Hora Chamada": "",
+            "Hora Início": "",
             "Hora Fim": ""
           };
 
@@ -986,6 +1050,7 @@
         "Telefone Solicitante": document.getElementById("ag-telefone").value.trim(),
         "Hora Check-in": "",
         "Hora Chamada": "",
+        "Hora Início": "",
         "Hora Fim": ""
       };
 
@@ -1011,6 +1076,7 @@
           if (ag) ag.Doca = dockSel.value;
         }
       }
+      if (newStatus === "Em Operação") payload["Hora Início"] = now;
       if (newStatus === "Finalizado") payload["Hora Fim"] = now;
 
       await adminPost("updateStatus", "Agendamentos", payload);
@@ -1132,6 +1198,16 @@
       document.getElementById("kpi-inbound").textContent = ags.filter(a => a["Operação"] === "Inbound").length;
       document.getElementById("kpi-outbound").textContent = ags.filter(a => a["Operação"] === "Outbound").length;
 
+      const esperas = ags.map(a => diffMinutes(a["Hora Check-in"], a["Hora Chamada"]));
+      const manobras = ags.map(a => diffMinutes(a["Hora Chamada"], a["Hora Início"]));
+      const operacoes = ags.map(a => diffMinutes(a["Hora Início"], a["Hora Fim"]) ?? diffMinutes(a["Hora Chamada"], a["Hora Fim"]));
+      const totais = ags.map(a => diffMinutes(a["Hora Check-in"], a["Hora Fim"]));
+
+      document.getElementById("metric-espera").textContent = formatDuration(avg(esperas));
+      document.getElementById("metric-manobra").textContent = formatDuration(avg(manobras));
+      document.getElementById("metric-operacao").textContent = formatDuration(avg(operacoes));
+      document.getElementById("metric-total").textContent = formatDuration(avg(totais));
+
       const grid = document.getElementById("docks-grid");
       grid.innerHTML = ["DOCA 01", "DOCA 02", "DOCA 03", "DOCA 04", "DOCA 05", "DOCA 06"].map(doca => {
         const active = ags.find(a => a.Doca === doca && (a.Status === "Chamado na Doca" || a.Status === "Em Operação"));
@@ -1239,7 +1315,21 @@
               <p class="text-[11px] text-slate-500">${a.Placa || ""} • ${a.Transportadora || ""}</p>
             </td>
             <td class="px-3 py-3">${a["Operação"] || "-"}</td>
-            <td class="px-3 py-3 font-semibold text-slate-700">${a.Status || "-"}</td>
+            <td class="px-3 py-3">
+              <p class="font-semibold text-slate-700">${a.Status || "-"}</p>
+              ${(() => {
+                const parts = [];
+                const esp = diffMinutes(a["Hora Check-in"], a["Hora Chamada"]);
+                const man = diffMinutes(a["Hora Chamada"], a["Hora Início"]);
+                const op = diffMinutes(a["Hora Início"], a["Hora Fim"]);
+                const tot = diffMinutes(a["Hora Check-in"], a["Hora Fim"]);
+                if (esp !== null) parts.push(`${esp}m esp`);
+                if (man !== null) parts.push(`${man}m man`);
+                if (op !== null) parts.push(`${op}m doca`);
+                if (tot !== null) parts.push(`${tot}m tot`);
+                return parts.length ? `<p class="text-[10px] text-slate-400 mt-0.5">${parts.join(" • ")}</p>` : "";
+              })()}
+            </td>
             <td class="px-3 py-3 text-right whitespace-nowrap">
               <div class="inline-flex items-center gap-1.5 justify-end">
                 ${actions}
